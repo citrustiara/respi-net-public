@@ -2,9 +2,10 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from respi_net.a121 import A121_COLUMNS
-from respi_net.a121_vitals import analyze_a121_vitals
+from respi_net.a121_vitals import A121LiveTraceProcessor, HeartRateKalmanTracker, analyze_a121_vitals, sample_rate_from_ms
 from respi_net.app import _a121_stats, _detect_sensor
 from respi_net.imu import analyze_imu_csv
 from respi_net.radar import analyze_radar_csv
@@ -197,4 +198,254 @@ def test_a121_iq_phase_vitals_auto_gate_presence() -> None:
     assert 68.0 <= analysis.heart_bpm <= 76.0
     assert len(analysis.resp_signal) == len(analysis.times_s)
     assert len(analysis.heart_signal) == len(analysis.times_s)
+
+
+def test_a121_iq_phase_vitals_with_heavy_clutter() -> None:
+    fs = 20.0
+    t = np.arange(0, 60, 1 / fs)
+    distances = np.linspace(0.2, 1.2, 81)
+    target_idx = int(np.argmin(np.abs(distances - 0.62)))
+    rng = np.random.default_rng(42)
+    clutter = 100.0 + 100.0j
+    rows = []
+    for frame, ts in enumerate(t):
+        phase_motion = 0.32 * np.sin(2 * np.pi * 0.25 * ts) + 0.08 * np.sin(2 * np.pi * 1.20 * ts)
+        amp = 35 + 2 * rng.normal(size=len(distances))
+        amp += 180 * np.exp(-0.5 * ((distances - distances[target_idx]) / 0.035) ** 2)
+        phase = 0.5 * rng.normal(size=len(distances))
+        phase[target_idx - 1 : target_idx + 2] = phase_motion + 0.03 * rng.normal(size=3)
+        iq = amp * np.exp(1j * phase) + clutter
+        rows.append(
+            {
+                "Timestamp_ms": ts * 1000,
+                "Frame": frame,
+                "PeakDistance_m": float(distances[int(np.argmax(np.abs(iq)))]),
+                "PeakAmplitude": float(np.max(np.abs(iq))),
+                "PeakPhase_rad": float(np.angle(iq[int(np.argmax(np.abs(iq)))])),
+                "MeanAmplitude": float(np.mean(np.abs(iq))),
+                "Distances_m": "[" + ",".join(f"{x:.6f}" for x in distances) + "]",
+                "Amplitude": "[" + ",".join(f"{x:.6f}" for x in np.abs(iq)) + "]",
+                "Phase": "[" + ",".join(f"{x:.6f}" for x in np.angle(iq)) + "]",
+                "Real": "[" + ",".join(f"{x:.6f}" for x in np.real(iq)) + "]",
+                "Imag": "[" + ",".join(f"{x:.6f}" for x in np.imag(iq)) + "]",
+            }
+        )
+    df = pd.DataFrame(rows, columns=A121_COLUMNS)
+
+    analysis = analyze_a121_vitals(df)
+
+    assert analysis.present
+    assert abs(analysis.target_distance_m - distances[target_idx]) <= 0.03
+    assert 14.0 <= analysis.resp_bpm <= 16.0
+    assert 68.0 <= analysis.heart_bpm <= 76.0
+    assert len(analysis.resp_signal) == len(analysis.times_s)
+    assert len(analysis.heart_signal) == len(analysis.times_s)
+
+
+def test_a121_bursty_host_timestamps_use_total_frame_rate() -> None:
+    times = [0.0]
+    for _ in range(100):
+        times.extend([times[-1], times[-1] + 0.5, times[-1] + 50.0])
+    fs = sample_rate_from_ms(np.asarray(times), default=20.0)
+    assert 55.0 <= fs <= 65.0
+
+
+def test_a121_gating_disabled_ignores_stale_target() -> None:
+    fs = 20.0
+    t = np.arange(0, 30, 1 / fs)
+    distances = np.linspace(0.2, 1.2, 81)
+    target_idx = int(np.argmin(np.abs(distances - 0.80)))
+    stale_idx = int(np.argmin(np.abs(distances - 0.40)))
+    rows = []
+    for frame, ts in enumerate(t):
+        phase_motion = 0.25 * np.sin(2 * np.pi * 0.25 * ts) + 0.05 * np.sin(2 * np.pi * 1.2 * ts)
+        amp = 25 * np.ones(len(distances))
+        amp += 170 * np.exp(-0.5 * ((distances - distances[target_idx]) / 0.030) ** 2)
+        amp[stale_idx] += 30
+        phase = 0.2 * np.random.default_rng(frame).normal(size=len(distances))
+        phase[target_idx - 1 : target_idx + 2] = phase_motion
+        iq = amp * np.exp(1j * phase)
+        rows.append(
+            {
+                "Timestamp_ms": ts * 1000,
+                "Frame": frame,
+                "PeakDistance_m": float(distances[int(np.argmax(amp))]),
+                "PeakAmplitude": float(np.max(amp)),
+                "PeakPhase_rad": float(np.angle(iq[int(np.argmax(amp))])),
+                "MeanAmplitude": float(np.mean(amp)),
+                "Distances_m": "[" + ",".join(f"{x:.6f}" for x in distances) + "]",
+                "Amplitude": "[" + ",".join(f"{x:.6f}" for x in np.abs(iq)) + "]",
+                "Phase": "[" + ",".join(f"{x:.6f}" for x in np.angle(iq)) + "]",
+                "Real": "[" + ",".join(f"{x:.6f}" for x in np.real(iq)) + "]",
+                "Imag": "[" + ",".join(f"{x:.6f}" for x in np.imag(iq)) + "]",
+            }
+        )
+    df = pd.DataFrame(rows, columns=A121_COLUMNS)
+
+    analysis = analyze_a121_vitals(
+        df,
+        target_distance_m=float(distances[stale_idx]),
+        use_gating=False,
+    )
+
+    assert abs(analysis.target_distance_m - distances[target_idx]) <= 0.03
+
+
+def test_a121_short_recording_does_not_report_random_rates() -> None:
+    fs = 20.0
+    t = np.arange(0, 8, 1 / fs)
+    distances = np.linspace(0.2, 1.2, 81)
+    target_idx = int(np.argmin(np.abs(distances - 0.62)))
+    rows = []
+    for frame, ts in enumerate(t):
+        phase_motion = 0.3 * np.sin(2 * np.pi * 0.25 * ts) + 0.08 * np.sin(2 * np.pi * 1.2 * ts)
+        amp = 30 * np.ones(len(distances))
+        amp += 180 * np.exp(-0.5 * ((distances - distances[target_idx]) / 0.035) ** 2)
+        phase = np.zeros(len(distances))
+        phase[target_idx - 1 : target_idx + 2] = phase_motion
+        iq = amp * np.exp(1j * phase)
+        rows.append(
+            {
+                "Timestamp_ms": ts * 1000,
+                "Frame": frame,
+                "PeakDistance_m": float(distances[target_idx]),
+                "PeakAmplitude": float(np.max(amp)),
+                "PeakPhase_rad": float(np.angle(iq[target_idx])),
+                "MeanAmplitude": float(np.mean(amp)),
+                "Distances_m": "[" + ",".join(f"{x:.6f}" for x in distances) + "]",
+                "Amplitude": "[" + ",".join(f"{x:.6f}" for x in np.abs(iq)) + "]",
+                "Phase": "[" + ",".join(f"{x:.6f}" for x in np.angle(iq)) + "]",
+                "Real": "[" + ",".join(f"{x:.6f}" for x in np.real(iq)) + "]",
+                "Imag": "[" + ",".join(f"{x:.6f}" for x in np.imag(iq)) + "]",
+            }
+        )
+    analysis = analyze_a121_vitals(pd.DataFrame(rows, columns=A121_COLUMNS))
+
+    assert analysis.resp_bpm == 0.0
+    assert analysis.resp_confidence == 0.0 or analysis.resp_hz == 0.0
+
+
+def test_a121_static_clutter_does_not_report_vital_rates() -> None:
+    fs = 20.0
+    t = np.arange(0, 60, 1 / fs)
+    distances = np.linspace(0.2, 1.2, 81)
+    clutter_idx = int(np.argmin(np.abs(distances - 0.58)))
+    rng = np.random.default_rng(124)
+    rows = []
+    for frame, ts in enumerate(t):
+        amp = 30 * np.ones(len(distances))
+        amp += 150 * np.exp(-0.5 * ((distances - distances[clutter_idx]) / 0.03) ** 2)
+        phase = 0.02 * rng.normal(size=len(distances))
+        iq = amp * np.exp(1j * phase)
+        rows.append(
+            {
+                "Timestamp_ms": ts * 1000,
+                "Frame": frame,
+                "PeakDistance_m": float(distances[clutter_idx]),
+                "PeakAmplitude": float(np.max(amp)),
+                "PeakPhase_rad": float(np.angle(iq[clutter_idx])),
+                "MeanAmplitude": float(np.mean(amp)),
+                "Distances_m": "[" + ",".join(f"{x:.6f}" for x in distances) + "]",
+                "Amplitude": "[" + ",".join(f"{x:.6f}" for x in np.abs(iq)) + "]",
+                "Phase": "[" + ",".join(f"{x:.6f}" for x in np.angle(iq)) + "]",
+                "Real": "[" + ",".join(f"{x:.6f}" for x in np.real(iq)) + "]",
+                "Imag": "[" + ",".join(f"{x:.6f}" for x in np.imag(iq)) + "]",
+            }
+        )
+
+    analysis = analyze_a121_vitals(pd.DataFrame(rows, columns=A121_COLUMNS), use_gating=False)
+
+    assert analysis.resp_bpm == 0.0
+    assert analysis.heart_bpm == 0.0
+
+
+def test_a121_live_trace_is_append_only_for_existing_samples() -> None:
+    fs = 20.0
+    t = np.arange(0, 12, 1 / fs)
+    distances = np.linspace(0.3, 0.7, 9)
+    target_idx = 4
+    rows = []
+    for frame, ts in enumerate(t):
+        phase_motion = 0.30 * np.sin(2 * np.pi * 0.25 * ts)
+        amp = 20 * np.ones(len(distances))
+        amp[target_idx] = 120
+        phase = np.zeros(len(distances))
+        phase[target_idx - 1 : target_idx + 2] = phase_motion
+        iq = amp * np.exp(1j * phase)
+        rows.append(
+            [
+                ts * 1000,
+                frame,
+                float(distances[target_idx]),
+                float(np.max(amp)),
+                float(np.angle(iq[target_idx])),
+                float(np.mean(amp)),
+                "[" + ",".join(f"{x:.6f}" for x in distances) + "]",
+                "[" + ",".join(f"{x:.6f}" for x in np.abs(iq)) + "]",
+                "[" + ",".join(f"{x:.6f}" for x in np.angle(iq)) + "]",
+                "[" + ",".join(f"{x:.6f}" for x in np.real(iq)) + "]",
+                "[" + ",".join(f"{x:.6f}" for x in np.imag(iq)) + "]",
+            ]
+        )
+
+    processor = A121LiveTraceProcessor()
+    first = processor.process_rows(rows[:160], target_distance_m=float(distances[target_idx]), use_gating=True)
+    first_resp = first.resp_signal.copy()
+    second = processor.process_rows(rows[:220], target_distance_m=float(distances[target_idx]), use_gating=True)
+
+    assert len(second.resp_signal) > len(first_resp)
+    assert np.allclose(second.resp_signal[: len(first_resp)], first_resp)
+
+
+def test_a121_real_recording_smoke_uses_bursty_timestamp_fix() -> None:
+    path = Path("data/raw/a121/a121_sparse_iq_2001-12-08_15-52-35.csv")
+    if not path.exists():
+        pytest.skip("local A121 real recording fixture is not available")
+
+    df = pd.read_csv(path).tail(2400)
+    analysis = analyze_a121_vitals(df, max_frames=2400, use_gating=False)
+
+    assert 35.0 <= analysis.sample_rate_hz <= 45.0
+    assert analysis.present
+    assert 45.0 <= analysis.heart_bpm <= 95.0
+    assert np.isfinite(analysis.resp_signal).all()
+    assert np.isfinite(analysis.heart_signal).all()
+
+
+def test_a121_heart_confidence_can_lock_tracker() -> None:
+    fs = 20.0
+    t = np.arange(0, 60, 1 / fs)
+    distances = np.linspace(0.2, 1.2, 81)
+    target_idx = int(np.argmin(np.abs(distances - 0.62)))
+    rows = []
+    for frame, ts in enumerate(t):
+        phase_motion = 0.25 * np.sin(2 * np.pi * 0.25 * ts) + 0.10 * np.sin(2 * np.pi * 1.2 * ts)
+        amp = 30 * np.ones(len(distances))
+        amp += 180 * np.exp(-0.5 * ((distances - distances[target_idx]) / 0.035) ** 2)
+        phase = np.zeros(len(distances))
+        phase[target_idx - 1 : target_idx + 2] = phase_motion
+        iq = amp * np.exp(1j * phase)
+        rows.append(
+            {
+                "Timestamp_ms": ts * 1000,
+                "Frame": frame,
+                "PeakDistance_m": float(distances[target_idx]),
+                "PeakAmplitude": float(np.max(amp)),
+                "PeakPhase_rad": float(np.angle(iq[target_idx])),
+                "MeanAmplitude": float(np.mean(amp)),
+                "Distances_m": "[" + ",".join(f"{x:.6f}" for x in distances) + "]",
+                "Amplitude": "[" + ",".join(f"{x:.6f}" for x in np.abs(iq)) + "]",
+                "Phase": "[" + ",".join(f"{x:.6f}" for x in np.angle(iq)) + "]",
+                "Real": "[" + ",".join(f"{x:.6f}" for x in np.real(iq)) + "]",
+                "Imag": "[" + ",".join(f"{x:.6f}" for x in np.imag(iq)) + "]",
+            }
+        )
+    analysis = analyze_a121_vitals(pd.DataFrame(rows, columns=A121_COLUMNS))
+    tracker = HeartRateKalmanTracker()
+    tracked = tracker.update(analysis.heart_hz, 0.25, confidence=analysis.heart_confidence, quality=analysis.signal_quality)
+
+    assert 68.0 <= analysis.heart_bpm <= 76.0
+    assert analysis.heart_confidence >= 1.3
+    assert 68.0 <= tracked * 60.0 <= 76.0
+
 
