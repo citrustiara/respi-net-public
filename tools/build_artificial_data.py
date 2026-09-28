@@ -21,10 +21,12 @@ Two datasets in the nn_dataset format, ready for
   ``dataset_coach_v1.npz``) and their augmented copies (training only).
 
 ``artificial_summary.json`` lists the labelled minutes per source, class and
-split.  Run ``tools/build_breath_phase_labels.py`` and
+split, and ``--figure-output`` draws ``outputs/plots/experiments/fazy_dane_sztuczne.png``
+(a synthetic run, and a real run next to one of its copies).  Run
+``tools/build_breath_phase_labels.py`` and
 ``tools/analyze_szymanski_dataset.py --export`` first.
 
-    uv run python tools/build_artificial_data.py
+    uv run python tools/build_artificial_data.py --figure-output
 """
 
 from __future__ import annotations
@@ -39,14 +41,31 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import numpy as np
 
 from respi_net.artificial_runs import augment_run, noise_bank_from_holds, synthetic_run
-from respi_net.breath_phases import CLASS_NAMES, IGNORE, NUM_CLASSES
+from respi_net.breath_phases import (
+    CLASS_COLOURS,
+    CLASS_NAMES,
+    CLASS_NAMES_PL,
+    EXHALE,
+    HOLD_AFTER_EXHALE,
+    HOLD_AFTER_INHALE,
+    IGNORE,
+    INHALE,
+    NOISE,
+    NUM_CLASSES,
+    label_runs,
+)
 from respi_net.nn_dataset import LabelledRun, assign_splits, export_dataset, load_dataset, runs_in
 from respi_net.szymanski_dataset import recordings, to_labelled_run
 
 OUT = ROOT / "data" / "processed" / "breath_phases"
+FIGURE = ROOT / "outputs" / "plots" / "experiments" / "fazy_dane_sztuczne.png"
 STRETCH = (0.7, 0.8, 0.9, 1.1, 1.25, 1.4)  # one augmented copy per factor
 NOISE_RATIO = (0.03, 0.3)  # noise std over breath size, log-uniform per copy
 FS = 20.0
@@ -79,12 +98,55 @@ def augment(runs: list[LabelledRun], splits: dict[str, str], bank, rng: np.rando
     ]
 
 
+def _shade(ax: plt.Axes, time_s: np.ndarray, chest: np.ndarray, labels: np.ndarray, title: str) -> None:
+    for start, stop, label in label_runs(labels):
+        if label != IGNORE:
+            ax.axvspan(time_s[start], time_s[min(stop, len(time_s) - 1)], color=CLASS_COLOURS[label], alpha=0.28, lw=0)
+    ax.plot(time_s, chest, color="#111827", lw=1.0)
+    ax.set_xlim(time_s[0], time_s[-1])
+    ax.set_ylabel("ruch klatki [mm]")
+    ax.set_title(title, loc="left", fontsize=10)
+    ax.grid(alpha=0.25)
+
+
+def plot_examples(synthetic: list[LabelledRun], real: LabelledRun, copy: LabelledRun, path: Path) -> None:
+    """a) 60 s of a synthetic run with both kinds of hold; b) 30 s of a real run; c) the same breaths in its copy."""
+
+    width = int(60 * FS)
+    best = (-1, synthetic[0], 0)
+    for run in synthetic:
+        for start in range(0, len(run.labels) - width, int(5 * FS)):
+            present = set(np.unique(run.labels[start : start + width]))
+            score = 2 * (HOLD_AFTER_INHALE in present) + 2 * (HOLD_AFTER_EXHALE in present) + (NOISE in present)
+            if score > best[0]:
+                best = (score, run, start)
+    _, run, start = best
+    stretch = float(copy.meta["stretch"])
+    fig, axes = plt.subplots(3, 1, figsize=(11, 8.2), gridspec_kw={"hspace": 0.55})
+    part = slice(start, start + width)
+    _shade(axes[0], run.time_s[part] - run.time_s[start], run.features[0][part], run.labels[part],
+           f"a) nagranie syntetyczne po modelu radaru A121 (SNR {run.meta['snr_db']:.0f} dB)")
+    original = slice(int(10 * FS), int(40 * FS))
+    _shade(axes[1], real.time_s[original], real.features[0][original], real.labels[original], "b) fragment rzeczywistego nagrania A121")
+    copied = slice(int(10 * FS * stretch), int(40 * FS * stretch))
+    _shade(axes[2], copy.time_s[copied], copy.features[0][copied], copy.labels[copied],
+           f"c) te same oddechy w kopii: {stretch:g} raza dłużej, z szumem radaru i dryfem".replace(".", ","))
+    axes[2].set_xlabel("czas [s]")
+    shown = (INHALE, EXHALE, HOLD_AFTER_INHALE, HOLD_AFTER_EXHALE, NOISE)
+    handles = [plt.Rectangle((0, 0), 1, 1, color=CLASS_COLOURS[label], alpha=0.5) for label in shown]
+    fig.legend(handles, [CLASS_NAMES_PL[label] for label in shown], loc="lower center", ncol=5, frameon=False, fontsize=9, bbox_to_anchor=(0.5, -0.02))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=160, bbox_inches="tight")
+    plt.close(fig)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--synthetic-minutes", type=float, default=300.0, help="total length of the synthetic runs")
     parser.add_argument("--synthetic-run-minutes", type=float, default=5.0)
     parser.add_argument("--stride-s", type=float, default=10.0, help="window stride of the exported sets")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--figure-output", action="store_true")
     args = parser.parse_args()
     rng = np.random.default_rng(args.seed)
 
@@ -132,6 +194,11 @@ def main() -> int:
     print(header)
     for source, values in summary["sources"].items():
         print(f"{source:22} {values['labelled']:9.1f} " + " ".join(f"{values[name]:12.1f}" for name in CLASS_NAMES))
+    if args.figure_output:
+        copy = next(run for run in coach_aug if run.meta["stretch"] == 1.25)
+        real = next(run for run in coach if run.run_id == copy.meta["augmented_from"])
+        plot_examples(synthetic, real, copy, FIGURE)
+        print(f"\nFigure: {FIGURE}")
     return 0
 
 
