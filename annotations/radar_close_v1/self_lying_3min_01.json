@@ -1,0 +1,141 @@
+{
+  "schema_version": 1,
+  "method": "Visual review of radar displacement and raw phase trace; extrema proposals from 0.7 Hz low-pass were inspected and selected. No IMU labels used. Provisional signal-based labels, not independent physiological ground truth.",
+  "boundary_guard_s": 0.3,
+  "hold_boundary_guard_s": 0.6,
+  "classes": {
+    "0": "exhale",
+    "1": "hold_after_exhale",
+    "2": "inhale",
+    "3": "hold_after_inhale",
+    "4": "noise",
+    "-1": "ignore"
+  },
+  "session": "self_lying_3min_01",
+  "split": "val",
+  "segments": [
+    [
+      15.33,
+      18.28,
+      2
+    ],
+    [
+      18.28,
+      21.48,
+      0
+    ],
+    [
+      21.48,
+      24.13,
+      2
+    ],
+    [
+      24.13,
+      27.13,
+      0
+    ],
+    [
+      27.13,
+      29.88,
+      2
+    ],
+    [
+      29.88,
+      32.68,
+      0
+    ],
+    [
+      32.68,
+      35.33,
+      2
+    ],
+    [
+      35.33,
+      38.98,
+      0
+    ],
+    [
+      38.98,
+      41.63,
+      2
+    ],
+    [
+      41.63,
+      45.38,
+      0
+    ],
+    [
+      60.33,
+      63.38,
+      2
+    ],
+    [
+      63.38,
+      65.98,
+      0
+    ],
+    [
+      65.98,
+      68.08,
+      2
+    ],
+    [
+      68.08,
+      69.88,
+      0
+    ],
+    [
+      145.28,
+      148.18,
+      2
+    ],
+    [
+      148.18,
+      151.93,
+      0
+    ],
+    [
+      151.93,
+      154.78,
+      2
+    ],
+    [
+      154.78,
+      159.08,
+      0
+    ],
+    [
+      159.08,
+      161.83,
+      2
+    ],
+    [
+      161.83,
+      165.38,
+      0
+    ],
+    [
+      165.38,
+      168.13,
+      2
+    ],
+    [
+      168.13,
+      171.33,
+      0
+    ],
+    [
+      171.33,
+      173.83,
+      2
+    ],
+    [
+      173.83,
+      177.18,
+      0
+    ]
+  ],
+  "source": "data/raw/a121/self_lying_3min_01.csv",
+  "manifest": "data/raw/a121/self_lying_3min_01/manifest.json",
+  "subject": "participant_01"
+}
