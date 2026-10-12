@@ -5,11 +5,16 @@
 ``annotate_phone_phases.py``).  Their disagreement -- sample agreement away from the boundaries, how many boundaries
 are found, how far they move -- is the uncertainty of the reference itself.
 
+``belt``: the belt labels of ``tools/label_strain_belt_runs.py`` against a hand annotation of the belt trace
+(``annotate_phone_phases.py --belt``): how good the belt is as the reference for the radar.  Both hold classes of the
+belt count as one hold, as in the hand labels.
+
 ``validate``: the deterministic detector on the phone trace (merged holds, several minimum hold lengths) against
 one annotation.  The detector is as good as the reference allows when it is about as close to the annotation as the
 two passes are to each other.
 
     uv run python tools/score_phone_annotations.py reliability annotations/A_pass1.csv annotations/A_pass2.csv
+    uv run python tools/score_phone_annotations.py belt annotations/<run>__reviewer__0-75__pass1.csv
     uv run python tools/score_phone_annotations.py validate --session self_lying_3min_01 --run run_01_nn_self_3min annotations/A_pass1.csv
 """
 
@@ -80,6 +85,51 @@ def validate(session: str, run: str, annotation: Path, min_holds: list[float], s
     return out
 
 
+BELT_LABELS = ROOT / "data" / "processed" / "strain_belt" / "labels"
+
+
+def belt(annotations: list[Path]) -> dict[str, object]:
+    """Belt labels against hand annotations of the belt trace, per annotation and over all of them pooled."""
+
+    from respi_net.breath_phases import NOISE, NOISE_EXPORT_CODE
+    import pandas as pd
+
+    out: dict[str, object] = {}
+    for annotation in annotations:
+        name = "__".join(annotation.stem.split("__")[:-3])
+        table = pd.read_csv(BELT_LABELS / f"{name}.csv")
+        grid = table["time_s"].to_numpy(dtype=float)
+        codes = table["label"].to_numpy()
+        belt_labels = merge_holds(np.where(codes == NOISE_EXPORT_CODE, NOISE, codes).astype(np.int8))
+        chest = table["chest"].to_numpy(dtype=float)
+        segments = load_segments(annotation)
+        reference = segments_to_labels(segments, grid)
+        inside = (grid >= segments[0].start_s) & (grid < segments[-1].end_s)
+        belt_segments = [
+            Segment(float(grid[a]), float(grid[min(b, len(grid) - 1)]), int(c))
+            for a, b, c in label_runs(np.where(inside, belt_labels, IGNORE)) if c != IGNORE
+        ]
+        out[annotation.name] = {
+            "annotated_s": float(np.sum(reference != IGNORE) * np.median(np.diff(grid))),
+            "agreement": compare_labels(reference, belt_labels, grid),
+            "agreement_guarded": compare_labels(reference, belt_labels, grid, guard_s=GUARD_S, hold_guard_s=HOLD_GUARD_S),
+            # boundary minus turning point of the belt trace [s]: each side's timing convention
+            "labeller_offsets": boundary_offsets(segments, grid, chest),
+            "belt_offsets": boundary_offsets(belt_segments, grid, chest),
+            "agreement_snapped": compare_labels(
+                segments_to_labels(snap_segments(segments, grid, chest), grid), snap_labels(belt_labels, grid, chest), grid
+            ),
+        }
+    if len(annotations) > 1:  # sample-weighted over all annotations
+        scores = [entry["agreement"] for entry in out.values()]
+        weights = np.array([score["samples"] for score in scores], dtype=float)
+        out["pooled"] = {
+            key: float(np.average([score[key] for score in scores], weights=weights))
+            for key in ("accuracy", "macro_f1", "boundaries_found", "boundary_median_abs_error_s")
+        } | {"samples": int(weights.sum()), "boundaries": int(sum(score["boundaries"] for score in scores))}
+    return out
+
+
 def convention(session: str, run: str, annotation: Path) -> dict[str, object]:
     """The labeller's boundary convention against the detector's, and what taking each out does to the agreement."""
 
@@ -118,12 +168,17 @@ def main() -> int:
     val.add_argument("--run", required=True)
     val.add_argument("annotation", type=Path)
     val.add_argument("--min-hold", type=float, nargs="+", default=[2.0, 3.0, 4.0], help="minimum hold lengths to try [s]")
+    blt = sub.add_parser("belt", help="the strain-belt labels against hand annotations of the belt trace")
+    blt.add_argument("annotations", type=Path, nargs="+")
     con = sub.add_parser("convention", help="the labeller's and the detector's boundary convention, and the agreement with each taken out")
     con.add_argument("--session", required=True)
     con.add_argument("--run", required=True)
     con.add_argument("annotation", type=Path)
     val.add_argument("--no-slow-motion", action="store_true", help="the plain detector, without the slow-motion check")
     args = parser.parse_args()
+    if args.command == "belt":
+        print(json.dumps(belt(args.annotations), indent=2))
+        return 0
     if args.command == "convention":
         print(json.dumps(convention(args.session, args.run, args.annotation), indent=2))
         return 0
