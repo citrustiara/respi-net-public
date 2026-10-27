@@ -15,8 +15,9 @@ Two datasets in the nn_dataset format, ready for
 ``tools/train_breath_phase_model.py``, go next to the coach labels:
 
 * ``dataset_pretrain_v1.npz``: the supervisor's belt recordings (real, split by
-  recording as in ``dataset_szymanski_belt_v1.npz``), their augmented copies
-  and the synthetic runs (training only);
+  recording as in ``dataset_szymanski_belt_v1.npz``), the belt traces of the
+  own radar + belt recordings (always training), the augmented copies of the
+  training runs and the synthetic runs (training only);
 * ``dataset_finetune_v1.npz``: the own A121 coach runs (real, split as in
   ``dataset_coach_v1.npz``), the A121 runs labelled from the strain belt
   (``tools/build_a121_belt_runs.py``, always training) and the augmented
@@ -77,6 +78,7 @@ from respi_net.szymanski_dataset import recordings, to_labelled_run
 
 OUT = ROOT / "data" / "processed" / "breath_phases"
 BELT_SESSIONS = OUT / "a121_belt" / "runs"
+BELT_SESSION_TRACES = OUT / "a121_belt" / "belt_runs"
 FIGURE = ROOT / "outputs" / "plots" / "experiments" / "fazy_dane_sztuczne.png"
 TEXT = {
     "pl": {
@@ -187,7 +189,8 @@ def belt_session_copies(runs: list[LabelledRun], bank, seed: int, enhanced: bool
         for stretch, drift in zip(STRETCH, (.05, .1, .2, .3, .45, .6)):
             ratio = float(np.exp(rng.uniform(low, high)))
             copies.append(enhanced_augment_run(base, stretch, ratio, bank, rng, drift_per_min=drift))
-        copies += [reduced_power_run(run, drop, np.random.default_rng(run_seed + 100 + k)) for k, drop in enumerate((0, 6, 12))]
+        if run.meta.get("units") == "mm":  # belt counts are not a displacement to replay through the radar model
+            copies += [reduced_power_run(run, drop, np.random.default_rng(run_seed + 100 + k)) for k, drop in enumerate((0, 6, 12))]
     return [replace(copy, run_id=copy.run_id + "__enhanced_v2") for copy in copies] if enhanced else copies
 
 
@@ -306,7 +309,9 @@ def main() -> int:
     bank = training_noise_bank(coach, coach_splits)
     # Radar + belt recordings (tools/build_a121_belt_runs.py): training runs, outside the coach split and noise bank.
     belt_sessions = list(runs_in(BELT_SESSIONS))
-    session_splits = {run.run_id: "train" for run in belt_sessions}
+    # Their belt traces, in the form of the supervisor's belt runs, go to pre-training (also training only).
+    session_traces = list(runs_in(BELT_SESSION_TRACES))
+    session_splits = {run.run_id: "train" for run in [*belt_sessions, *session_traces]}
 
     coach_aug = augment(coach, coach_splits, bank, rng)
     belt_aug = augment(belt, belt_splits, bank, rng)
@@ -319,13 +324,14 @@ def main() -> int:
         coach_aug = enhanced_copies(coach, coach_splits, bank, args.seed + 20261006)
         belt_aug = enhanced_copies(belt, belt_splits, bank, args.seed + 20261007)
     session_aug = belt_session_copies(belt_sessions, bank, args.seed + 20261025, args.enhanced)
+    trace_aug = belt_session_copies(session_traces, bank, args.seed + 20261027, args.enhanced)
     destination = args.output_dir or (OUT / "enhanced_v2" if args.enhanced else OUT)
     version = "v2" if args.enhanced else "v1"
 
-    train_only = {run.run_id: "train" for run in [*coach_aug, *belt_aug, *session_aug, *synthetic]}
+    train_only = {run.run_id: "train" for run in [*coach_aug, *belt_aug, *session_aug, *trace_aug, *synthetic]}
     sets = {
-        f"dataset_pretrain_{version}.npz": ([*belt, *belt_aug, *synthetic], {**belt_splits, **train_only},
-                                    "Belt (Szymanski et al., corrected labels) + augmented copies + synthetic A121; local use only"),
+        f"dataset_pretrain_{version}.npz": ([*belt, *belt_aug, *session_traces, *trace_aug, *synthetic], {**belt_splits, **session_splits, **train_only},
+                                    "Belt (Szymanski et al., corrected labels) + own strain-belt traces (training) + augmented copies + synthetic A121; local use only"),
         f"dataset_finetune_{version}.npz": ([*coach, *coach_aug, *belt_sessions, *session_aug], {**coach_splits, **session_splits, **train_only},
                                     "Own A121 coach runs + A121 runs with belt labels (training) + augmented copies of the training runs"),
     }
@@ -333,7 +339,7 @@ def main() -> int:
         # V2 is an addition, not a second complete dataset. Real originals,
         # old augmentation and synthetic runs already exist in v1.
         sets = {
-            "dataset_pretrain_v2.npz": (belt_aug, train_only, "Additional v2 belt augmentations only; local use only"),
+            "dataset_pretrain_v2.npz": ([*belt_aug, *trace_aug], train_only, "Additional v2 belt augmentations only; local use only"),
             "dataset_finetune_v2.npz": ([*coach_aug, *session_aug], train_only, "Additional v2 own A121 augmentations only"),
         }
     summary: dict[str, object] = {
@@ -352,6 +358,8 @@ def main() -> int:
             "augmented_own_a121": {"copies_per_run": 9 if args.enhanced else len(STRETCH), "runs": len(coach_aug), **minutes(coach_aug)},
             "own_a121_belt_labels": {"people": 1, "runs": len(belt_sessions), **minutes(belt_sessions), "train": minutes(belt_sessions)["labelled"]},
             "augmented_own_a121_belt_labels": {"copies_per_run": 9 if args.enhanced else len(STRETCH), "runs": len(session_aug), **minutes(session_aug)},
+            "own_strain_belt": {"people": 1, "runs": len(session_traces), **minutes(session_traces), "train": minutes(session_traces)["labelled"]},
+            "augmented_own_strain_belt": {"copies_per_run": len(STRETCH), "runs": len(trace_aug), **minutes(trace_aug)},
             "augmented_belt": {"copies_per_run": len(STRETCH), "runs": len(belt_aug), **minutes(belt_aug)},
             "synthetic_a121": {"runs": 0 if args.enhanced else count, **minutes([] if args.enhanced else synthetic)},
         },
@@ -378,7 +386,7 @@ def main() -> int:
         for path in (destination / "copies").glob("*.npz"):
             if not path.stem.endswith("__enhanced_v2"):
                 path.unlink()
-        for run in [*coach_aug, *belt_aug, *session_aug]:
+        for run in [*coach_aug, *belt_aug, *session_aug, *trace_aug]:
             save_run(run, destination / "copies" / f"{run.run_id}.npz")
     if args.own_examples_dir:
         real = next(run for run in coach if coach_splits[run.run_id] == "train")
