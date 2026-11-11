@@ -71,6 +71,7 @@ NIGHTS = (
     Night("2001-05-12", "a121_sleep_noc-2001-05-12_2001-05-12_09-38-07", None, "pilot"),
     Night("2001-07-26", "a121_sleep_noc-2001-07-26_2001-07-26_18-10-36", None, "pilot"),
     Night("2001-07-17", "a121_sleep_noc-suunto-2001-07-17_2001-07-17_14-11-03", "garmin_2001-07-17", "0.5-1.8 m"),
+    Night("2001-02-14", "a121_sleep_noc-2001-07-15_2001-02-14_06-09-23", "garmin_2001-02-14", "0.2-1.2 m"),
 )
 BASE_FEATURES = ("hr_bpm", "rr_bpm", "breath_amp_mm", "breath_regularity", "breath_interval_cv", "breath_depth_cv",
                  "motion_energy", "movement_fraction", "no_presence_fraction", "radar_rmssd_ms", "radar_sdnn_ms")
