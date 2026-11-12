@@ -59,7 +59,7 @@ class Night:
     setup: str
 
 
-NIGHTS = (
+ALL_NIGHTS = (
     Night("2001-08-03", "a121_sleep_sleep-night-1_1-real_2001-08-03_04-06-49", "garmin_2001-08-03", "edge, plano-convex"),
     Night("2001-07-11", "a121_sleep_sleep-night-2-real_2001-07-11_17-52-40", "garmin_2001-07-11", "edge, FZP"),
     Night("2001-09-21", "a121_sleep_sleep-night-3-real-flatcover_2001-09-21_11-33-25", "garmin_2001-09-21", "flat cover, pilot"),
@@ -72,7 +72,14 @@ NIGHTS = (
     Night("2001-07-26", "a121_sleep_noc-2001-07-26_2001-07-26_18-10-36", None, "pilot"),
     Night("2001-07-17", "a121_sleep_noc-suunto-2001-07-17_2001-07-17_14-11-03", "garmin_2001-07-17", "0.5-1.8 m"),
     Night("2001-02-14", "a121_sleep_noc-2001-07-15_2001-02-14_06-09-23", "garmin_2001-02-14", "0.2-1.2 m"),
+    Night("2001-07-15", "a121_sleep_noc-zegarek-2001-07-15_2001-07-15_18-42-37", "garmin_2001-07-15", "0.2-1.2 m"),
 )
+# Recorded but left out of every analysis (the night stays in ALL_NIGHTS for inspection, e.g. hr_distance_scan.py).
+EXCLUDED = {
+    "2001-07-17": "chest nearer than the recorded range: 0.5-1.8 m recorded, the chest at ~0.35-0.45 m (the a recorded session "
+                  "optimum with the same bed and radar; the night's best heart-rate bin was the range's nearest one)",
+}
+NIGHTS = tuple(n for n in ALL_NIGHTS if n.name not in EXCLUDED)
 BASE_FEATURES = ("hr_bpm", "rr_bpm", "breath_amp_mm", "breath_regularity", "breath_interval_cv", "breath_depth_cv",
                  "motion_energy", "movement_fraction", "no_presence_fraction", "radar_rmssd_ms", "radar_sdnn_ms")
 # The watch's own signals, to see which of them its sleep stages follow: heart rate and breathing rate every minute,
