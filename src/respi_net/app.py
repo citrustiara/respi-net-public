@@ -45,6 +45,13 @@ from .radar import DEFAULT_RADAR_BAUD, DOPPLER_HZ_PER_MPS, RADAR_COLUMNS, RadarC
 from .serial_utils import list_serial_ports
 
 DB_PATH = resolve_recordings_db_path()
+# Shading of breathing phases on the live/history plots: inhale blue, exhale orange, hold violet, noise grey.
+BREATH_PHASE_RGBA = {
+    "inhale": (59, 130, 246, 36),
+    "exhale": (249, 115, 22, 36),
+    "hold": (139, 92, 246, 60),
+    "noise": (156, 163, 175, 40),
+}
 
 
 class RecordingStore:
@@ -536,6 +543,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.a121_gate_center_m: float | None = None
         self.a121_heart_tracker = HeartRateKalmanTracker()
         self.a121_live_trace = A121LiveTraceProcessor()
+        self.a121_phase_track: Any = None  # LivePhaseTrack, built on first use (loads torch and the model)
+        self.a121_phase_track_error = ""
         self.last_a121_tracker_update_monotonic = 0.0
         self.a121_analysis_thread = None
         self.a121_analysis_request_id = 0
@@ -856,6 +865,11 @@ class MainWindow(QtWidgets.QMainWindow):
         self.a121_breath_shading_action.setCheckable(True)
         self.a121_breath_shading_action.toggled.connect(self._a121_breath_shading_toggled)
         view_menu.addAction(self.a121_breath_shading_action)
+        self.a121_network_phases_action = QtGui.QAction("A121: breathing phases from the network (live)", self)
+        self.a121_network_phases_action.setCheckable(True)
+        self.a121_network_phases_action.setChecked(True)
+        self.a121_network_phases_action.toggled.connect(self._configure_live_plots)
+        view_menu.addAction(self.a121_network_phases_action)
 
     def _show_a121_signal_test_window(self) -> None:
         if self.a121_signal_window is None:
@@ -1034,7 +1048,7 @@ class MainWindow(QtWidgets.QMainWindow):
         for start_s, end_s, phase in spans[-40:]:
             if not np.isfinite(start_s) or not np.isfinite(end_s) or end_s <= start_s:
                 continue
-            color = QtGui.QColor(59, 130, 246, 36) if phase == "inhale" else QtGui.QColor(249, 115, 22, 36)
+            color = QtGui.QColor(*BREATH_PHASE_RGBA.get(phase, BREATH_PHASE_RGBA["exhale"]))
             item = pg.LinearRegionItem(values=(start_s, end_s), brush=color, pen=None, movable=False)
             for edge in item.lines:
                 edge.setPen(pg.mkPen(None))
@@ -1082,6 +1096,23 @@ class MainWindow(QtWidgets.QMainWindow):
         if hasattr(self, "a121_auto_breath_check"):
             self.a121_auto_breath_check.setChecked(bool(checked))
         self._configure_live_plots()
+
+    def _a121_network_phase_track(self) -> Any:
+        """The live phase network when its View action is on, else None (also when the model cannot load)."""
+
+        action = getattr(self, "a121_network_phases_action", None)
+        if action is None or not action.isChecked() or self.a121_phase_track_error:
+            return None
+        if self.a121_phase_track is None:
+            try:
+                from .live_phases import LivePhaseNetwork, LivePhaseTrack
+
+                self.a121_phase_track = LivePhaseTrack(LivePhaseNetwork())
+            except Exception as exc:
+                self.a121_phase_track_error = str(exc)
+                print(f"Phase network unavailable: {exc}", file=sys.stderr)
+                return None
+        return self.a121_phase_track
 
     def _a121_classic_vitals(self) -> bool:
         action = getattr(self, "a121_classic_vitals_action", None)
@@ -1630,6 +1661,9 @@ class MainWindow(QtWidgets.QMainWindow):
             use_gating=analysis_target_m is not None,
             gate_half_width_m=gate_half_width,
         )
+        phase_track = self._a121_network_phase_track()
+        if phase_track is not None:
+            phase_track.update(self.a121_live_trace, live_result)
         # The live trace moves to a range that breathes clearly better than Acconeer's (a121_range): the rates and the
         # profile marker follow it.  a121_gate_center_m stays Acconeer's, so the move does not reset the trace.
         if live_result is not None and live_result.gate_source == "breathing-score":
@@ -1760,7 +1794,9 @@ class MainWindow(QtWidgets.QMainWindow):
                 plot_heart = np.diff(plot_resp, prepend=plot_resp[0]) * max(live_result.sample_rate_hz, 1e-9)
             self.live_curves["resp"].setData(trace_plot_times, plot_resp)
             self.live_curves["heart"].setData(trace_plot_times, plot_heart)
-            if self.a121_auto_breath_check.isChecked():
+            if phase_track is not None and not classic:
+                self._add_breath_phase_spans(self.live_plot_b, self.a121_live_breath_items, phase_track.spans(float(trace_plot_times[0])))
+            elif self.a121_auto_breath_check.isChecked():
                 resp_bpm_for_phases = (self.a121_fast_resp_hz or self.a121_resp_display_hz) * 60.0
                 if resp_bpm_for_phases <= 0 and analysis is not None:
                     resp_bpm_for_phases = float(getattr(analysis, "resp_bpm", 0.0) or 0.0)
@@ -1805,6 +1841,11 @@ class MainWindow(QtWidgets.QMainWindow):
             else ""
         )
         tracked_text = f"{tracked_heart_hz * 60.0:.1f} BPM ({tracked_heart_hz:.2f} Hz)" if tracked_heart_hz > 0 else "acquiring"
+        phase_track = self.a121_phase_track if self._a121_network_phase_track() is not None else None
+        if phase_track is not None:
+            current = phase_track.current()
+            phase_name = phase_track.network.class_names[current] if current >= 0 else "warming up"
+            echo_text += f"Phase (network): {phase_track.status or phase_name}\n"
         self.stats_box.setText(
             f"Frames: {storage_count}\n"
             f"Fs: {analysis.sample_rate_hz:.1f} Hz\n"

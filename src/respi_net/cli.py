@@ -39,6 +39,19 @@ def ports() -> None:
 
 
 @cli.command("app")
+@click.option("--studio", is_flag=True, help="Open the full sensor studio instead (also: respi studio).")
+def app(studio: bool) -> None:
+    """Open RespiNet: live breathing, heart rate and phases, and nights with a morning report (A121)."""
+    if studio:
+        from .app import launch_app
+
+        raise SystemExit(launch_app(default_sensor="a121"))
+    from .simple_app import launch_simple_app
+
+    raise SystemExit(launch_simple_app())
+
+
+@cli.command("studio")
 @click.option(
     "--sensor",
     type=click.Choice(["radar", "a121", "imu", "iphone-imu", "iphone_imu"], case_sensitive=False),
@@ -58,8 +71,8 @@ def ports() -> None:
     type=click.Path(exists=True, dir_okay=False, path_type=Path),
     help="Recording CSV to show in the Recordings tab on start (no hardware needed).",
 )
-def app(sensor: str, port: str | None, baud: int | None, open_path: Path | None) -> None:
-    """Open the unified radar/IMU desktop app."""
+def studio(sensor: str, port: str | None, baud: int | None, open_path: Path | None) -> None:
+    """Open the full sensor studio: every radar/IMU parameter, raw views and recordings."""
     from .app import launch_app
 
     raise SystemExit(
@@ -1327,7 +1340,7 @@ def capture_radar(port: str | None, baud: int, output_dir: Path, plot: bool) -> 
 def live_radar(port: str, baud: int, output_dir: Path) -> None:
     """Deprecated alias for the unified desktop app in Radar mode."""
     _ = output_dir
-    click.echo("live-radar now opens the unified RespiNet app. Use `respi app --sensor radar` directly.")
+    click.echo("live-radar now opens the unified RespiNet app. Use `respi studio --sensor radar` directly.")
     from .app import launch_app
 
     raise SystemExit(launch_app(default_sensor="radar", default_port=port, default_baud=baud))
