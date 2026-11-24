@@ -145,7 +145,9 @@ def _cue_labels(time_s: np.ndarray, cues: list[dict[str, Any]], lag_s: float) ->
 
 def plot_run(run: CoachRun, time_s: np.ndarray, chest: np.ndarray, result: AlignmentResult, path: Path | None = None, *, polish: bool = False) -> plt.Figure:
     names = CLASS_NAMES_PL if polish else CLASS_NAMES
-    fig, (ax, bars) = plt.subplots(2, 1, figsize=(14, 5.2), sharex=True, gridspec_kw={"height_ratios": [5, 1.1], "hspace": 0.06})
+    # the research copy is drawn smaller so its lettering stays legible at text width
+    fig, (ax, bars) = plt.subplots(2, 1, figsize=(10, 4.6) if polish else (14, 5.2), sharex=True,
+                                   gridspec_kw={"height_ratios": [5, 1.1], "hspace": 0.06})
     _spans(ax, time_s, result.labels)
     ax.plot(time_s, chest, color="#111827", lw=1.1)
     top = np.nanmax(chest)
@@ -160,8 +162,8 @@ def plot_run(run: CoachRun, time_s: np.ndarray, chest: np.ndarray, result: Align
     distance = f"{run.distance_cm:g} cm" if run.distance_cm else ""
     if polish:
         title = (
-            f"{run.run_id}  ({distance})   opóźnienie {summary['lag_s']:.2f} s,   przesunięcie granic: mediana "
-            f"{summary['shift_median_s']:+.2f} s, IQR {summary['shift_iqr_s']:.2f} s,   bez wyraźnego zwrotu: {summary['fallback_share'] * 100:.0f}%"
+            f"odległość {distance},  opóźnienie {summary['lag_s']:.2f} s,  przesunięcie granic: mediana "
+            f"{summary['shift_median_s']:+.2f} s, IQR {summary['shift_iqr_s']:.2f} s"
         )
         ax.set_ylabel("klatka [mm]")
         bars.set_yticks([0.25, 0.75], ["skorygowane", "komendy + opóźn."])
@@ -174,7 +176,7 @@ def plot_run(run: CoachRun, time_s: np.ndarray, chest: np.ndarray, result: Align
         ax.set_ylabel("chest [mm]")
         bars.set_yticks([0.25, 0.75], ["corrected", "cue + lag"])
         bars.set_xlabel("time from first cue [s]")
-    ax.set_title(title, fontsize=10, loc="left")
+    ax.set_title(title, fontsize=11 if polish else 10, loc="left")
     ax.grid(alpha=0.25)
     _spans(bars, time_s, _cue_labels(time_s, run.cues, result.lag_s), alpha=0.9, ymin=0.52, ymax=0.98)
     _spans(bars, time_s, result.labels, alpha=0.9, ymin=0.02, ymax=0.48)
@@ -191,7 +193,8 @@ def plot_run(run: CoachRun, time_s: np.ndarray, chest: np.ndarray, result: Align
         plt.Line2D([], [], color="#b91c1c", marker="x", ls="", ms=7, mew=2, label=marker_labels[1]),
         plt.Line2D([], [], color="#6b7280", ls=(0, (3, 3)), label=marker_labels[2]),
     ]
-    fig.legend(handles=handles, loc="lower center", fontsize=8, ncol=7, frameon=False, bbox_to_anchor=(0.5, -0.07))
+    fig.legend(handles=handles, loc="lower center", fontsize=10 if polish else 8, ncol=3 if polish else 7, frameon=False,
+               bbox_to_anchor=(0.5, -0.16 if polish else -0.07))
     if path is not None:
         path.parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(path, dpi=130, bbox_inches="tight")

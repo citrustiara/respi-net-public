@@ -10,10 +10,14 @@ current work is A121-only.
 - **A121 signal chain** (`src/respi_net/chest_signal.py`): Sparse IQ → presence and chest range gates (Acconeer's
   breathing reference app) → unwrapped phase per gate → echo-weighted average → chest motion in mm (inhale up) →
   driver clock drift correction (0.17 %) → a 2 Hz low-pass as the only filter, so breath holds stay flat.
-- **Desktop app** (`respi app`): live A121 view of the signal the network gets (range profile, chest motion and a
-  small velocity strip, echo strength in the stats; ~0.2–0.3 s lag), CSV/SQLite recording, and a Recordings tab with curated demo recordings
-  (`configs/demo_recordings.json`). Inhale/exhale shading and the older band-pass breathing/heart view are optional,
-  under the *View* menu. Also supports HB100, the ESP32 IMU and the iPhone app.
+- **RespiNet app** (`respi app`): the everyday window. *Na żywo*: one Start button, breaths/min, heart rate and the
+  current breathing phase from the phase network running on the live frames (`src/respi_net/live_phases.py`), the
+  chest trace of the last 30 s coloured by phase. *Noc*: record a night, then a morning report (sleep stages from
+  rules, heart rate, breathing, resting HR); earlier nights open from a list. Radar parameters sit under *Ustawienia*.
+- **Sensor studio** (`respi studio`): every parameter -- live A121 view of the signal the network gets (range profile,
+  chest motion, echo strength), CSV/SQLite recording, a Recordings tab with curated demo recordings
+  (`configs/demo_recordings.json`), inhale/exhale shading from the network or the detector, the older band-pass
+  view; also HB100, the ESP32 IMU and the iPhone app.
 - **iPhone app** (`ios/RespiPhoneIMU/`): streams CoreMotion accelerometer/gyro over BLE, saves every trial on the
   phone as well, remote start/stop from the desktop. Used as a timing helper for labels, never as a network input.
 - **Breathing coach** (`respi coach`): the whole session drawn as the breath itself, countdown and next cue; JSON
@@ -24,7 +28,7 @@ current work is A121-only.
   synthetic breathing generator passed through an A121 radar model.
 - **Phase models** (`src/respi_net/phase_model.py`): causal TCN (~44k parameters, 25.5 s receptive field) and
   causal GRU (~38k), Viterbi / streaming decoding with phase-transition rules, and a deterministic baseline.
-  Nothing has been trained yet; the target recordings are still being collected.
+  The chosen network (TCN pretrained on belt data, fine-tuned on own radar runs) runs live in both apps.
 - **Earlier experiments**: lens comparison (hyperbolic, Fresnel zone plate, flat cover; aluminium foil gives no
   gain), sleep nights against a Garmin watch, heart rate from cardiac motion, HB100 vs A121.
 
@@ -32,8 +36,9 @@ current work is A121-only.
 
 ```bash
 uv sync
-uv run respi app --sensor a121                      # live radar (serial port is auto-detected)
-uv run respi app --sensor a121 --open data/raw/...csv   # open a recording, no hardware needed
+uv run respi app                                    # RespiNet: live breathing + nights (A121 auto-detected)
+uv run respi studio --sensor a121                   # full sensor studio
+uv run respi studio --sensor a121 --open data/raw/...csv   # open a recording, no hardware needed
 uv run respi coach paced_12_hold                    # breathing coach
 uv run respi --help                                 # all commands
 uv run pytest -q

@@ -115,21 +115,27 @@ A strap that is loose or nearly flat sends spurious short beats, and its reporte
 uv run respi heart-strap-quality data/raw/heart_strap/heart_strap_2001-11-28_02-11-11.csv
 ```
 
-## Unified desktop app
-
-Open the app:
+## RespiNet app
 
 ```powershell
 uv run respi app
 ```
 
-Open the app with a specific sensor and port:
+Two tabs: *Na żywo* (Start/Stop; breaths/min, heart rate, breathing phase from the phase network, chest trace of
+the last 30 s coloured by phase) and *Noc* (record a night; on stop the recording is analysed -- gated vitals,
+rule-based stages and score -- and shown as a report; earlier nights from a list or *Otwórz plik…*). Every session
+is written to `data/raw/a121/` as frames arrive and the Mac is kept from idle-sleeping. Port, ranges, radar
+parameters and the phase model are under *Ustawienia*, which also opens the full studio.
+
+## Sensor studio
+
+Open the studio with a specific sensor and port:
 
 ```powershell
-uv run respi app --sensor radar --port COM6
-uv run respi app --sensor a121 --port COM3
-uv run respi app --sensor imu --port COM6
-uv run respi app --sensor iphone-imu
+uv run respi studio --sensor radar --port COM6
+uv run respi studio --sensor a121 --port COM3
+uv run respi studio --sensor imu --port COM6
+uv run respi studio --sensor iphone-imu
 ```
 
 Available app sensor choices:
@@ -235,9 +241,9 @@ uv run respi ports
 Open the unified app:
 
 ```powershell
-uv run respi app --sensor radar --port COM6
-uv run respi app --sensor a121 --port COM3
-uv run respi app --sensor imu --port COM6
+uv run respi studio --sensor radar --port COM6
+uv run respi studio --sensor a121 --port COM3
+uv run respi studio --sensor imu --port COM6
 ```
 
 Test the A121 without opening the UI:
