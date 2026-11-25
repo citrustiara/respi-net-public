@@ -73,7 +73,9 @@ DRIFT_RATIO = 0.10
 EDGE_S = 0.15
 MODEL = "tcn"
 SEEDS = (0, 1, 2)
-CHOSEN_VALIDATION = 0.896  # chosen variant (pretrain) in crossval_v1, mean validation macro-F1, live
+# chosen variant (pretrain) in crossval_v1: mean validation macro-F1, live, default tolerance (crossval_v1/summary.json)
+CHOSEN_VALIDATION = round(json.loads((ROOT / "runs" / "breath_phase" / "crossval_v1" / "summary.json").read_text())
+                          ["validation_macro_f1"]["pretrain"], 3)
 
 
 # ------------------------------------------------------------------ pauses
@@ -328,7 +330,7 @@ def score_all() -> dict[str, Any]:
             folder = run_dir("pretrain", MODEL, seed, setup_obj(fold))
             if not (folder / "model.pt").exists():
                 continue
-            validation.append(json.loads((folder / "metrics.json").read_text())["splits"]["val"]["online"]["macro_f1"])
+            validation.append(cv.val_macro_f1(folder, data))
             paths = cv.model_paths(folder, data, index)
             for decoding in ("online", "viterbi"):
                 pooled[decoding].setdefault(seed, []).append((y, paths[decoding], start, run))

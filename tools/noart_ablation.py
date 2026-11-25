@@ -49,7 +49,7 @@ os.environ.setdefault("OMP_NUM_THREADS", "2")
 import numpy as np
 
 from compare_breath_phase_training import COMMON, DATA_DIR, DEVICE, TRAIN_SCRIPT, _mean_std
-from crossval_breath_phase_training import CV_DIR, DATA_CV, FOLDS, detector_paths, held_out, model_paths, score
+from crossval_breath_phase_training import CV_DIR, DATA_CV, FOLDS, detector_paths, held_out, model_paths, score, val_macro_f1
 from train_breath_phase_model import _jsonable, load_windows
 
 OUT = ROOT / "runs" / "breath_phase" / "noart_v1"
@@ -139,7 +139,7 @@ def crossval(seeds: list[int]) -> dict[str, Any]:
                     continue
                 sources[name][seed] = model_paths(path, data, index)
                 metrics = json.loads((path / "metrics.json").read_text())
-                validation[name].setdefault(seed, []).append(metrics["splits"]["val"]["online"]["macro_f1"])
+                validation[name].setdefault(seed, []).append(val_macro_f1(path, data))
                 best_epochs[name].append((fold, seed, metrics.get("best_epoch"), metrics.get("train_windows")))
         per_fold[fold] = {}
         for name, by_seed in sources.items():

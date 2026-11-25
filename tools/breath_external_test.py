@@ -48,7 +48,7 @@ from respi_net.a121_range import score_displacement
 from respi_net.chest_signal import light_filter
 from respi_net.nn_dataset import causal_normalise
 from respi_net.phase_baseline import detect_phases
-from respi_net.phase_metrics import score_phases, transition_log_matrix
+from respi_net.phase_metrics import guard_boundaries, score_phases, transition_log_matrix
 from respi_net.phase_model import load_checkpoint
 from train_breath_phase_model import pooled_boundaries, viterbi_windows
 
@@ -147,7 +147,8 @@ def holds_found(y: np.ndarray, p: np.ndarray, min_s: float = 5.0) -> tuple[int, 
 
 def score(ys: list[np.ndarray], ps: list[np.ndarray]) -> dict[str, Any]:
     skip = int(SKIP_S * FS)
-    y = np.concatenate([a[skip:] for a in ys]); p = np.concatenate([b[skip:] for b in ps])
+    # default tolerance around reference changes (phase_metrics.GUARD_*), per recording before pooling
+    y = np.concatenate([guard_boundaries(a[skip:], FS) for a in ys]); p = np.concatenate([b[skip:] for b in ps])
     s = score_phases(y, p)
     # boundaries per recording (lengths differ), counts pooled
     reference = matched = false = 0

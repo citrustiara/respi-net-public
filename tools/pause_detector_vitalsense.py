@@ -14,7 +14,7 @@ lies in a reference hold.  False pauses are counted in the Apnea recordings (out
 Resting recordings (where none were asked for), per hour of scored recording.  Scoring skips the first 20 s.
 
 Add-on: the people held out (``test``) when variants C (other radars, then A121; live decoder) and D (from C's
-weights, 3 s of signal after the sample; Viterbi) were trained (``runs/breath_phase/target_v1``), scored with every
+weights, 6 s of signal after the sample; Viterbi) were trained (``runs/breath_phase/target_v1``), scored with every
 method on the same few recordings.  C and D get their own training input (2 Hz filter with a buffer of two future
 samples); the radar sign comes from the breath shape for every method.
 
@@ -53,7 +53,7 @@ MIN_HOLD_S = 5.0
 OUT = ROOT / "runs" / "pause_detector_vitalsense"
 TARGET = ROOT / "runs" / "breath_phase" / "target_v1"
 CONTEXT = ROOT / "runs" / "breath_phase" / "context_v1"
-D_SHIFT = 60  # frames of signal after the sample for variant D (3 s)
+D_SHIFT = 120  # frames of signal after the sample for variant D (6 s, the shift chosen in the cross-validation)
 
 
 def runs(labels: np.ndarray, min_s: float = MIN_HOLD_S) -> list[tuple[int, int]]:
@@ -106,7 +106,7 @@ def variants_c_d(radars: list[np.ndarray], signs: list[float]) -> tuple[list[np.
     from respi_net.phase_metrics import viterbi_decode
 
     c_net = LivePhaseNetwork(TARGET / "stage2_a121" / "model.pt")
-    d_models = [load_checkpoint(CONTEXT / f"shift_3s_s{seed}" / "model.pt") for seed in (0, 1, 2)]
+    d_models = [load_checkpoint(CONTEXT / f"shift_6s_s{seed}" / "model.pt") for seed in (0, 1, 2)]
     d_transition = transition_log_matrix(math.log(d_models[0][1]["decoding"]["switch_prob"]))
     c_out, d_out = [], []
     for radar, sign in zip(radars, signs):
@@ -170,8 +170,8 @@ def main() -> int:
     held = [r for r in recs if splits.get(f"vitalsense_{r['person']}") == "test"]
     c_out, d_out = variants_c_d([r["radar"] for r in held], [r["sign"] for r in held])
     for r, c, d in zip(held, c_out, d_out):
-        r["variant_c_live"], r["variant_d_3s"] = c, d
-    held_summary = summarise(held, base_methods + ["variant_c_live", "variant_d_3s"], skip)
+        r["variant_c_live"], r["variant_d_6s"] = c, d
+    held_summary = summarise(held, base_methods + ["variant_c_live", "variant_d_6s"], skip)
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "summary.json").write_text(json.dumps({"min_hold_s": MIN_HOLD_S, "summary": summary, "held_out_c_d": held_summary},
                                                  indent=2) + "\n", encoding="utf-8")

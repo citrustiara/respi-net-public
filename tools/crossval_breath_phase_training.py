@@ -41,7 +41,7 @@ import numpy as np
 
 from compare_breath_phase_training import DATA_DIR, VARIANTS, Setup, _hold_events, _mean_std, run_dir, run_job
 from respi_net.phase_baseline import detect_phases
-from respi_net.phase_metrics import score_phases, transition_log_matrix
+from respi_net.phase_metrics import guard_boundaries, score_phases, transition_log_matrix
 from train_breath_phase_model import _jsonable, load_windows, pooled_boundaries
 
 # fold -> (held-out test session, validation session); every other radar + belt session trains.
@@ -113,6 +113,14 @@ def held_out(data: Any, fold: str) -> np.ndarray:
     return index[keep]
 
 
+def val_macro_f1(folder: Path, data: Any) -> float:
+    """Selection criterion: live macro-F1 on the val split, scored with the default tolerance (phase_metrics)."""
+
+    val_index = data.indices("val")
+    path = model_paths(folder, data, val_index)["online"]
+    return score_phases(guard_boundaries(data.y[val_index], data.fs).ravel(), path.ravel()).macro_f1
+
+
 def model_paths(folder: Path, data: Any, index: np.ndarray) -> dict[str, np.ndarray]:
     import torch
 
@@ -133,7 +141,7 @@ def detector_paths(data: Any, index: np.ndarray) -> dict[str, np.ndarray]:
 
 
 def score(y: np.ndarray, path: np.ndarray, start_s: np.ndarray, run_id: np.ndarray, fs: float) -> dict[str, float]:
-    scores = score_phases(y.ravel(), path.ravel())
+    scores = score_phases(guard_boundaries(y, fs).ravel(), path.ravel())  # default tolerance, phase_metrics.GUARD_*
     boundary = pooled_boundaries(y, path, start_s, fs)
     holds, found = _hold_events(y, path, run_id, start_s, fs)
     return {"accuracy": scores.accuracy, "macro_f1": scores.macro_f1, "f1_hold": scores.per_class["hold"]["f1"],
@@ -161,8 +169,7 @@ def summarise(folds: list[str], seeds: list[int], variants: list[str], model: st
                 folder = run_dir(variant, model, seed, setup)
                 if (folder / "model.pt").exists():
                     sources[variant][seed] = model_paths(folder, data, index)
-                    metrics = json.loads((folder / "metrics.json").read_text())
-                    validation[variant].append(metrics["splits"]["val"]["online"]["macro_f1"])
+                    validation[variant].append(val_macro_f1(folder, data))
         for name, by_seed in sources.items():
             if not by_seed:
                 continue

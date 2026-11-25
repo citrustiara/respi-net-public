@@ -411,7 +411,7 @@ class Entry:
 
 
 def score_windows(entries: dict[str, Entry], folds: tuple[str, ...], seeds: tuple[int, ...]) -> dict[str, Any]:
-    from respi_net.phase_metrics import score_phases
+    from respi_net.phase_metrics import guard_boundaries, score_phases
 
     per_fold: dict[str, Any] = {}
     pooled: dict[str, dict[str, dict[int, list]]] = {}
@@ -432,11 +432,9 @@ def score_windows(entries: dict[str, Entry], folds: tuple[str, ...], seeds: tupl
                 if not (folder / "model.pt").exists():
                     continue
                 by_seed[seed] = cv.model_paths(folder, data, index)
-                if entry.val == "metrics":
-                    value = json.loads((folder / "metrics.json").read_text())["splits"]["val"]["online"]["macro_f1"]
-                else:
-                    online = cv.model_paths(folder, data, val_index)["online"]
-                    value = score_phases(data.y[val_index].ravel(), online.ravel()).macro_f1
+                # validation macro-F1 (live) with the default tolerance, recomputed for every entry
+                online = cv.model_paths(folder, data, val_index)["online"]
+                value = score_phases(guard_boundaries(data.y[val_index], data.fs).ravel(), online.ravel()).macro_f1
                 validation[name].setdefault(seed, []).append(value)
             sources[name] = (entry.kind, by_seed)
         for name, (kind, by_seed) in sources.items():
@@ -531,9 +529,9 @@ def offline_rows(cfg: Config, fold: str, split: str, methods: dict[str, tuple[Ca
 
 
 def offline_metrics(rows: list) -> dict[str, Any]:
-    from respi_net.phase_metrics import score_phases
+    from respi_net.phase_metrics import guard_boundaries, score_phases
 
-    y = np.concatenate([a for a, _ in rows])
+    y = np.concatenate([guard_boundaries(a, FS) for a, _ in rows])  # default tolerance, per recording
     p = np.concatenate([b for _, b in rows])
     keep = y != IGNORE
     s = score_phases(y[keep], p[keep])

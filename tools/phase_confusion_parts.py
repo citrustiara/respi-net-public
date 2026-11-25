@@ -27,7 +27,7 @@ import torch
 
 from respi_net.breath_phases import CLASS_NAMES
 from respi_net.phase_baseline import detect_phases
-from respi_net.phase_metrics import confusion_matrix, score_phases
+from respi_net.phase_metrics import confusion_matrix, guard_boundaries, score_phases
 from respi_net.phase_model import load_checkpoint
 from compare_breath_phase_training import FINETUNE, OUT_DIR
 from train_breath_phase_model import SMOOTHER_KEYS, forward_split, load_windows, online_windows, select_channels
@@ -41,6 +41,7 @@ def parts(data, index: np.ndarray) -> dict[str, np.ndarray]:
 
 
 def summarise(y: np.ndarray, path: np.ndarray) -> dict:
+    y = guard_boundaries(y, 20.0)  # default tolerance around reference changes (phase_metrics.GUARD_*)
     scores = score_phases(y.ravel(), path.ravel())
     return {"confusion": confusion_matrix(y.ravel(), path.ravel()).tolist(), "accuracy": scores.accuracy,
             "f1_hold": scores.per_class["hold"]["f1"]}

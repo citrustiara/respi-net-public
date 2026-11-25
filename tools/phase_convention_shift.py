@@ -61,6 +61,7 @@ OUT = ROOT / "runs" / "breath_phase" / "convention_v1"
 TYPES = ("inhale_to_exhale", "exhale_to_inhale", "into_hold", "out_of_hold")
 LAG_MAX_S, LAG_STEP_S = 1.0, 0.05
 GUARD_S = 0.25
+BASE_GUARD = False  # --base-guard: labels guarded with phase_metrics.guard_boundaries before any column is scored
 PERSON_SPLIT_SEED = 20261124
 
 
@@ -239,7 +240,11 @@ def crossval(folds: Iterable[str], seeds: Iterable[int], model_dir: Callable[[st
                     sources[name][seed] = (cache[(fold, seed)][0][decoding], cache[(fold, seed)][1][decoding])
         for name, by_seed in sources.items():
             for seed, (pv, pt) in by_seed.items():
-                result = corrections(list(data.y[val]), list(pv), list(data.y[test]), list(pt), fs)
+                yv, yt = data.y[val], data.y[test]
+                if BASE_GUARD:  # score every column with the default tolerance (phase_metrics.GUARD_*)
+                    from respi_net.phase_metrics import guard_boundaries
+                    yv, yt = guard_boundaries(yv, fs), guard_boundaries(yt, fs)
+                result = corrections(list(yv), list(pv), list(yt), list(pt), fs)
                 slot = per_seed.setdefault(name, {}).setdefault(seed, {"y": [], "lags": {}, **{c: [] for c in result["paths"]}})
                 slot["y"] += result["y"]
                 for column, paths in result["paths"].items():
@@ -493,7 +498,11 @@ def main() -> int:
     parser.add_argument("--seeds", default="0,1,2")
     parser.add_argument("--out", type=Path, default=OUT)
     parser.add_argument("--no-external", action="store_true")
+    parser.add_argument("--base-guard", action="store_true", help="score on labels with the default tolerance")
+    parser.add_argument("--lag-max", type=float, default=LAG_MAX_S, help="lag grid half-width in seconds")
     args = parser.parse_args()
+    globals()["LAG_MAX_S"] = args.lag_max
+    globals()["BASE_GUARD"] = args.base_guard
     torch.set_num_threads(1)
     result = run([f for f in args.folds.split(",") if f], [int(s) for s in args.seeds.split(",") if s], args.out, not args.no_external)
     print(markdown(result))

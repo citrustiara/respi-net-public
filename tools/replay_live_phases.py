@@ -37,7 +37,7 @@ from respi_net.a121_vitals import A121LiveTraceProcessor
 from respi_net.breath_phases import IGNORE
 from respi_net.live_phases import DEFAULT_PHASE_MODEL, LivePhaseNetwork
 from respi_net.nn_dataset import causal_normalise, load_run
-from respi_net.phase_metrics import score_phases
+from respi_net.phase_metrics import guard_boundaries, score_phases
 from respi_net.phase_model import OnlinePhaseSmoother, load_checkpoint
 
 RUNS = ROOT / "data" / "processed" / "breath_phases" / "a121_belt" / "runs"
@@ -90,6 +90,7 @@ def score(labels: np.ndarray, predicted: np.ndarray, fs: float) -> dict:
     n = min(len(labels), len(predicted))
     y, p = labels[:n].copy(), predicted[:n]
     y[: int(WARMUP_S * fs)] = IGNORE
+    y = guard_boundaries(y, fs)  # default tolerance around reference changes (phase_metrics.GUARD_*)
     keep = (y != IGNORE) & (p != IGNORE)
     s = score_phases(y[keep], p[keep])
     holds = int(np.count_nonzero(np.diff(np.concatenate([[0], (y == 1).astype(int)])) == 1))

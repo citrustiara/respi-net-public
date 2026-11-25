@@ -58,7 +58,7 @@ import numpy as np
 
 from respi_net.breath_phases import CLASS_NAMES, label_runs
 from respi_net.phase_baseline import detect_phases
-from respi_net.phase_metrics import score_phases
+from respi_net.phase_metrics import guard_boundaries, score_phases
 from train_breath_phase_model import _jsonable, load_windows, pooled_boundaries
 
 DATA_DIR = ROOT / "data" / "processed" / "breath_phases"
@@ -233,7 +233,8 @@ def _group_rows(data: Any, index: np.ndarray, path: np.ndarray) -> dict[str, Any
     belt = np.char.startswith(run_id.astype(str), "a121_belt")
     out: dict[str, Any] = {}
     for name, mask in (("coach", ~belt), ("belt", belt)):
-        scores = score_phases(y[mask].ravel(), path[mask].ravel())
+        # default tolerance around reference changes (phase_metrics.GUARD_*); coach runs are masked already
+        scores = score_phases(guard_boundaries(y[mask], data.fs).ravel(), path[mask].ravel())
         out[name] = {"accuracy": scores.accuracy, "f1_hold": scores.per_class["hold"]["f1"]}
     total, found = _hold_events(y[belt], path[belt], run_id[belt], data.start_s[index][belt], data.fs)
     out["belt"].update({"holds": total, "holds_found": found})

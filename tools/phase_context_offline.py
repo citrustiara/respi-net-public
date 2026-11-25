@@ -173,8 +173,9 @@ def decode_all(lp: np.ndarray, transition) -> dict[str, np.ndarray]:
 
 def score(y: np.ndarray, p: np.ndarray) -> tuple[dict, np.ndarray, np.ndarray]:
     res, yy, pp = base.score_session(y, p, FS)
+    y_raw, _ = base.session_labels(y, p, FS)  # hold events on the unguarded labels
     base.MIN_FALSE_HOLD_S = 1.0
-    res["false_holds_1s"] = base.hold_events(yy, pp, FS)["false_holds"]
+    res["false_holds_1s"] = base.hold_events(y_raw, pp, FS)["false_holds"]
     base.MIN_FALSE_HOLD_S = MIN_HOLD_S
     return res, yy, pp
 

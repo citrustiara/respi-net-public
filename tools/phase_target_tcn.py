@@ -700,21 +700,34 @@ def live_path(checkpoint: Path, run: LabelledRun) -> np.ndarray:
     return np.concatenate(out)
 
 
-def score_session(y_full: np.ndarray, p: np.ndarray, fs: float) -> tuple[dict, np.ndarray, np.ndarray]:
-    from respi_net.phase_metrics import score_phases
+def session_labels(y_full: np.ndarray, p: np.ndarray, fs: float) -> tuple[np.ndarray, np.ndarray]:
+    """Reference and prediction cut to a common length, warm-up and undecided frames set to IGNORE (no guard)."""
 
     n = min(len(y_full), len(p))
     y = y_full[:n].copy()
     p = p[:n]
     y[: int(WARMUP_S * fs)] = IGNORE
     y[p == IGNORE] = IGNORE
-    keep = y != IGNORE
-    s = score_phases(y[keep], p[keep])
+    return y, p
+
+
+def score_session(y_full: np.ndarray, p: np.ndarray, fs: float) -> tuple[dict, np.ndarray, np.ndarray]:
+    """Sample scores with the default boundary guard; hold events and change timing on the unguarded labels.
+
+    The returned reference is the guarded one, so pooling over sessions scores the same samples."""
+
+    from respi_net.phase_metrics import guard_boundaries, score_phases
+
+    y, p = session_labels(y_full, p, fs)
+    n = len(y)
+    yg = guard_boundaries(y, fs)
+    keep = yg != IGNORE
+    s = score_phases(yg[keep], p[keep])
     res = {"frames": int(keep.sum()), "accuracy": s.accuracy, "macro_f1": s.macro_f1,
            "f1": {k: v["f1"] for k, v in s.per_class.items() if v["support"]},
-           "f1_hold": s.per_class.get("hold", {}).get("f1") if np.any(y == HOLD) else None,
+           "f1_hold": s.per_class.get("hold", {}).get("f1") if np.any(yg == HOLD) else None,
            **hold_events(y, p, fs), "transitions": transition_delays(y, p, np.arange(n) / fs, fs)}
-    return res, y, p
+    return res, yg, p
 
 
 def pooled(rows: list[tuple[np.ndarray, np.ndarray]], fs: float, per: list[dict]) -> dict:

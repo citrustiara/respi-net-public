@@ -83,7 +83,7 @@ def main() -> int:
     import torch
     from respi_net.nn_dataset import load_run
     from respi_net.phase_baseline import detect_phases
-    from respi_net.phase_metrics import score_phases, transition_log_matrix
+    from respi_net.phase_metrics import guard_boundaries, score_phases, transition_log_matrix
     from respi_net.phase_model import load_checkpoint
 
     torch.set_num_threads(4)
@@ -111,15 +111,18 @@ def main() -> int:
             preds["rules"] = detect_phases(run.features[0], run.fs, causal=False)[:end]
             for ref_name, ref in refs.items():
                 keep = ref != IGNORE
+                # sample scores with the default boundary guard; hold timing and false holds on the unguarded reference
+                refg = guard_boundaries(ref, FS)
+                scored = refg != IGNORE
                 for m, p in preds.items():
                     key = (ref_name, m)
                     acc.setdefault(key, {"y": [], "p": [], "holds": [], "false": 0})
                     pp = np.where(keep, p, IGNORE)
-                    acc[key]["y"].append(ref[keep & (p != IGNORE)])
-                    acc[key]["p"].append(p[keep & (p != IGNORE)])
+                    acc[key]["y"].append(refg[scored & (p != IGNORE)])
+                    acc[key]["p"].append(p[scored & (p != IGNORE)])
                     acc[key]["holds"] += hold_timing(ref, p)
                     acc[key]["false"] += false_holds(ref, pp)
-                    s = score_phases(ref[keep & (p != IGNORE)], p[keep & (p != IGNORE)])
+                    s = score_phases(refg[scored & (p != IGNORE)], p[scored & (p != IGNORE)])
                     rows.append({"split": split, "run": name, "reference": ref_name, "method": m,
                                  "accuracy": s.accuracy, "macro_f1": s.macro_f1, **{f"hold_{k}": v for k, v in hold_timing(ref, p)[0].items()}})
         out = {}

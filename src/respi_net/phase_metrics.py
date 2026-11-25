@@ -51,6 +51,37 @@ def confusion_matrix(y_true: np.ndarray, y_pred: np.ndarray, num_classes: int = 
     return matrix
 
 
+# Default scoring tolerance around reference phase changes (research, ch. 5): samples this close to a change in the
+# reference are not scored.  0.25 s at inhale <-> exhale (labels from different sensors and hand labels differ by
+# about 0.2 s), 0.5 s where a hold begins or ends (the end of a hold is the least distinct; the coach recordings use
+# the same 0.5 s).
+GUARD_PHASE_S = 0.25
+GUARD_HOLD_S = 0.5
+
+
+def guard_boundaries(y: np.ndarray, fs: float, phase_s: float = GUARD_PHASE_S, hold_s: float = GUARD_HOLD_S) -> np.ndarray:
+    """Copy of ``y`` with the samples near every change between labelled classes set to IGNORE.
+
+    Works along the last axis (each row of a window matrix separately).  A change into or out of a hold masks
+    ``hold_s`` on each side, any other change ``phase_s``.  Changes to or from IGNORE are left alone, so stretches
+    that are already masked (coach recordings) are not widened.
+    """
+
+    from .breath_phases import HOLD
+
+    y = np.asarray(y)
+    if y.ndim > 1:
+        return np.stack([guard_boundaries(row, fs, phase_s, hold_s) for row in y.reshape(-1, y.shape[-1])]).reshape(y.shape)
+    out = y.copy()
+    labelled = y != IGNORE
+    change = np.flatnonzero((np.diff(y) != 0) & labelled[1:] & labelled[:-1]) + 1
+    near_phase, near_hold = int(round(phase_s * fs)), int(round(hold_s * fs))
+    for k in change:
+        reach = near_hold if HOLD in (y[k - 1], y[k]) else near_phase
+        out[max(0, k - reach): k + reach] = IGNORE
+    return out
+
+
 def score_phases(y_true: np.ndarray, y_pred: np.ndarray, num_classes: int = NUM_CLASSES) -> PhaseScores:
     """Accuracy, per-class precision/recall/F1 and macro-F1 over the classes present."""
 
