@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import math
 import sys
+from dataclasses import asdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,6 +34,7 @@ import pandas as pd
 
 import phase_context_offline as ctx
 import phase_target_tcn as base
+from respi_net.breathing import load_pattern
 
 FS = ctx.FS
 HOLD, IGNORE = ctx.HOLD, ctx.IGNORE
@@ -45,8 +47,11 @@ def cues_for(name: str) -> list[dict]:
     if name.startswith("a121_2m_"):
         return json.loads((base.GUIDED_RAW["a121_2m_"] / "manifest.json").read_text())["breathing_cues"]
     step = int(name.split("_")[2])
-    path = sorted(base.GUIDED_RAW["a121_run_"].glob(f"run_{step:02d}_*_cues.csv"))[0]
-    return pd.read_csv(path)[["start_s", "end_s", "kind"]].to_dict("records")
+    paths = sorted(base.GUIDED_RAW["a121_run_"].glob(f"run_{step:02d}_*_cues.csv"))
+    if paths:
+        return pd.read_csv(paths[0])[["start_s", "end_s", "kind"]].to_dict("records")
+    # The range experiment wrote this fixed protocol to each cue CSV.
+    return [asdict(phase) for phase in load_pattern("paced_12_hold").phases]
 
 
 def cue_labels(time_s: np.ndarray, cues: list[dict], lag_s: float) -> np.ndarray:
@@ -86,7 +91,7 @@ def main() -> int:
     from respi_net.phase_metrics import guard_boundaries, score_phases, transition_log_matrix
     from respi_net.phase_model import load_checkpoint
 
-    torch.set_num_threads(4)
+    torch.set_num_threads(2)
     models = {}
     for name in METHODS:
         loaded = [load_checkpoint(ctx.OUT / f"shift_{name}_s{s}" / "model.pt") for s in ctx.SEEDS]
