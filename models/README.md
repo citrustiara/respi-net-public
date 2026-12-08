@@ -4,21 +4,25 @@
 
 The TCN was trained from scratch with seed 0 on project radar recordings from one participant. The training, validation and test splits contain 77, 25 and 86 windows, respectively. Training used online scaling and time-shift augmentation. The checkpoint contains model configuration, weights and decoding parameters.
 
-## Local research checkpoints
+## Local checkpoints for the thesis
 
-The local working copy keeps the research models at their original `runs/` paths. Git ignores that directory. The checked-in model above is the default in a fresh clone.
+The local working copy keeps 18 research checkpoints under `runs/`. The checkpoints are grouped by their role in the thesis. Git ignores `runs/`; a fresh clone contains the demonstration model above.
 
-| Local path | Models |
-| --- | --- |
-| `runs/breath_phase/compare_v1/` | The original app and the TCN/GRU training comparisons |
-| `runs/breath_phase/target_v1/` and `runs/breath_phase/context_v1/` | Target-domain training and context-shift variants |
-| `runs/breath_phase/crossval_v1/`, `crossval_c_v1/`, `crossval_d_v1/` | Saved folds and seeds for the breathing-phase cross-validation |
-| `runs/breath_phase/noart_v1/` and `runs/breath_phase/pauses_v1/` | Training without artificial data and the pause experiments |
-| `runs/sleep_heart_rate/` | Shared-encoder heart-rate models with and without pretraining |
+| Model in the thesis | Local checkpoint | Files |
+| --- | --- | ---: |
+| A, original live TCN | `breath_phase/compare_v1/pretrain_tcn_s*/model.pt` | 3 |
+| B, artificial holds | `breath_phase/pauses_v1/main/pretrain_tcn_s0/model.pt` | 1 |
+| C, training on other radar datasets | `breath_phase/target_v1/stage2_a121/model.pt` | 1 |
+| D, six seconds of offline context | `breath_phase/context_v1/shift_6s_s*/model.pt` | 3 |
+| GRU comparison | `breath_phase/compare_v1/pretrain_gru_s0/model.pt` | 1 |
+| Three comparisons of training data | `compare_v1/real_tcn_s0`, `compare_v1/copies_tcn_s0`, and `noart_v1/fixed/noart_tcn_s0` under `breath_phase/` | 3 |
+| Heart rate, with and without ECG pretraining | `sleep_heart_rate/final_shared*_s*.pt` | 6 |
 
-Select `runs/breath_phase/compare_v1/pretrain_tcn_s0/model.pt` in the desktop app's **Ustawienia** to run the original belt-pretrained TCN. The context-shift benchmarks and heart-rate experiments use their own scripts. Scores from the thesis should identify the run and seed that produced them.
+Paths in the table are relative to `runs/`. Select `runs/breath_phase/compare_v1/pretrain_tcn_s0/model.pt` in the desktop app's **Ustawienia** to run the original variant A. The A and D analysis scripts and the heart-rate benchmarks use all three saved seeds. The B, C, GRU and training-data entries are representative checkpoints. Reproducing the full cross-validation requires the original fold checkpoints and research inputs from the development workspace.
 
-`runs/checkpoint-index.json` records SHA-256 digests for the local files and their source checkpoints. The copies preserve weights and inference settings. They retain aggregate metrics where available and omit source paths and recording metadata. The research scripts may also require their original input datasets.
+The sleep-stage BiGRU is implemented in [`tools/sleep_stage_sequence.py`](../tools/sleep_stage_sequence.py). Its experiments saved scores, and the training script can fit its network again.
+
+`runs/checkpoint-index.json` records SHA-256 digests for each local file and its source checkpoint. The copies preserve weights and inference settings and include aggregate training metrics where available.
 
 ## Training record
 
