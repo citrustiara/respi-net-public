@@ -33,8 +33,9 @@ import numpy as np
 from .breath_phases import CLASS_NAMES, IGNORE
 from .paths import PROJECT_ROOT
 
-# Published inference checkpoint. The original research checkpoint remains configurable in the desktop app.
-DEFAULT_PHASE_MODEL = PROJECT_ROOT / "models" / "a121-tcn.pt"
+RESEARCH_PHASE_MODEL = PROJECT_ROOT / "runs" / "breath_phase" / "compare_v1" / "pretrain_tcn_s0" / "model.pt"
+BUNDLED_PHASE_MODEL = PROJECT_ROOT / "models" / "a121-tcn.pt"
+DEFAULT_PHASE_MODEL = RESEARCH_PHASE_MODEL if RESEARCH_PHASE_MODEL.is_file() else BUNDLED_PHASE_MODEL
 NORMALISE_HISTORY_S = 30.0
 NORMALISE_STEP_S = 0.5
 NORMALISE_MIN_SCALE = 1e-3

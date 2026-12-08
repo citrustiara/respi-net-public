@@ -1,28 +1,38 @@
-# A121 breathing-phase checkpoint
+# A121 breathing-phase checkpoints
 
-`a121-tcn.pt` is the demonstration model for live inference in RespiNet and Studio. It takes chest motion, velocity and echo strength at 20 Hz. Install the `ml` extra to load it.
+When the local research checkpoints are available, RespiNet uses **the original thesis variant A, seed 0**. A fresh clone uses the included `models/a121-tcn.pt` to provide live phase recognition. Both take chest motion, velocity and echo strength at 20 Hz and use the `ml` extra. Select a different checkpoint in **Ustawienia**.
 
-The TCN was trained from scratch with seed 0 on project radar recordings from one participant. The training, validation and test splits contain 77, 25 and 86 windows, respectively. Training used online scaling and time-shift augmentation. The checkpoint contains model configuration, weights and decoding parameters.
+The bundled fresh-clone TCN was trained from scratch with seed 0 on project radar recordings from one participant. The training, validation and test splits contain 77, 25 and 86 windows, respectively. Training used online scaling and time-shift augmentation. The checkpoint contains model configuration, weights and decoding parameters.
 
-## Local checkpoints for the thesis
+## Thesis variants A, C and D
 
-The local working copy keeps 18 research checkpoints under `runs/`. The checkpoints are grouped by their role in the thesis. Git ignores `runs/`; a fresh clone contains the demonstration model above.
+The local copy preserves the fold and seed checkpoints used to score A, C and D. The 116 files include intermediate training stages and the context-length comparisons required by the reported experiments. Git ignores the local `runs/` directory.
 
-| Model in the thesis | Local checkpoint | Files |
+| Variant | Directory under `runs/breath_phase/` | Files |
 | --- | --- | ---: |
-| A, original live TCN | `breath_phase/compare_v1/pretrain_tcn_s*/model.pt` | 3 |
-| B, artificial holds | `breath_phase/pauses_v1/main/pretrain_tcn_s0/model.pt` | 1 |
-| C, training on other radar datasets | `breath_phase/target_v1/stage2_a121/model.pt` | 1 |
-| D, six seconds of offline context | `breath_phase/context_v1/shift_6s_s*/model.pt` | 3 |
-| GRU comparison | `breath_phase/compare_v1/pretrain_gru_s0/model.pt` | 1 |
-| Three comparisons of training data | `compare_v1/real_tcn_s0`, `compare_v1/copies_tcn_s0`, and `noart_v1/fixed/noart_tcn_s0` under `breath_phase/` | 3 |
-| Heart rate, with and without ECG pretraining | `sleep_heart_rate/final_shared*_s*.pt` | 6 |
+| A | `compare_v1/`, fixed split, including the seed-0 model used in the original app | 6 |
+| A | `crossval_v1/`, four held-out sessions, three seeds | 24 |
+| C | `target_v1/`, two stages on the fixed split | 2 |
+| C | `crossval_c_v1/`, two stages per fold and seed | 24 |
+| D | `context_v1/`, three seeds for each tested context length | 12 |
+| D | `crossval_d_v1/`, four context lengths per fold and seed | 48 |
 
-Paths in the table are relative to `runs/`. Select `runs/breath_phase/compare_v1/pretrain_tcn_s0/model.pt` in the desktop app's **Ustawienia** to run the original variant A. The A and D analysis scripts and the heart-rate benchmarks use all three saved seeds. The B, C, GRU and training-data entries are representative checkpoints. Reproducing the full cross-validation requires the original fold checkpoints and research inputs from the development workspace.
+The selected D model uses six seconds of future signal for offline analysis. The index at `runs/checkpoint-index.json` records SHA-256 digests for the preserved files and their original versions. The copies preserve weights and inference settings.
 
-The sleep-stage BiGRU is implemented in [`tools/sleep_stage_sequence.py`](../tools/sleep_stage_sequence.py). Its experiments saved scores, and the training script can fit its network again.
+## Reproduce the phase results
 
-`runs/checkpoint-index.json` records SHA-256 digests for each local file and its source checkpoint. The copies preserve weights and inference settings and include aggregate training metrics where available.
+Reproducing the thesis tables needs the original recordings and cached inputs, which are not included in this repository. With a checkout that contains them placed next to this one, run:
+
+```bash
+uv sync --python 3.12 --locked --extra ml
+uv run --locked --extra ml python tools/reproduce_thesis_phases.py
+```
+
+Pass `--source /path/to/that/checkout` if it lives elsewhere. The launcher uses the original scripts and cached local data so that their recording identifiers and splits match. It evaluates the saved weights in a temporary workspace. Reports and logs go under `runs/reproduction/`, outside the checkout with the recordings.
+
+You can rerun individual parts with `--part crossval`, `--part live`, `--part conventions`, `--part external`, `--part offline`, `--part pauses` or `--part night`. Repeat the option to select several. For a quick cross-validation check, add `--folds side80 --seeds 0`. Use the default four folds and three seeds for the thesis tables. Night features and external scoring require their original cached recordings.
+
+The launcher covers the breathing-phase results for A, C and D. Heart-rate, sleep-stage and training-ablation experiments are not covered by the launcher.
 
 ## Training record
 
