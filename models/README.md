@@ -4,7 +4,21 @@
 
 The TCN was trained from scratch with seed 0 on project radar recordings from one participant. The training, validation and test splits contain 77, 25 and 86 windows, respectively. Training used online scaling and time-shift augmentation. The checkpoint contains model configuration, weights and decoding parameters.
 
-The original research replay uses a separate belt-pretrained TCN. To run that checkpoint if you have it, select it in the desktop app's settings. Cite the checkpoint used for each reported result. Reproducing original training requires the separately obtained research inputs.
+## Local research checkpoints
+
+The local working copy keeps the research models at their original `runs/` paths. Git ignores that directory. The checked-in model above is the default in a fresh clone.
+
+| Local path | Models |
+| --- | --- |
+| `runs/breath_phase/compare_v1/` | The original app and the TCN/GRU training comparisons |
+| `runs/breath_phase/target_v1/` and `runs/breath_phase/context_v1/` | Target-domain training and context-shift variants |
+| `runs/breath_phase/crossval_v1/`, `crossval_c_v1/`, `crossval_d_v1/` | Saved folds and seeds for the breathing-phase cross-validation |
+| `runs/breath_phase/noart_v1/` and `runs/breath_phase/pauses_v1/` | Training without artificial data and the pause experiments |
+| `runs/sleep_heart_rate/` | Shared-encoder heart-rate models with and without pretraining |
+
+Select `runs/breath_phase/compare_v1/pretrain_tcn_s0/model.pt` in the desktop app's **Ustawienia** to run the original belt-pretrained TCN. The context-shift benchmarks and heart-rate experiments use their own scripts. Scores from the thesis should identify the run and seed that produced them.
+
+`runs/checkpoint-index.json` records SHA-256 digests for the local files and their source checkpoints. The copies preserve weights and inference settings. They retain aggregate metrics where available and omit source paths and recording metadata. The research scripts may also require their original input datasets.
 
 ## Training record
 
