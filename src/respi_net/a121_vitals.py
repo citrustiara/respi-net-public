@@ -108,7 +108,8 @@ class A121LiveTraceResult:
     raw_q: np.ndarray
     resp_signal: np.ndarray
     heart_signal: np.ndarray
-    # Chest motion as the phase network sees it: causal 2 Hz low-pass only, mm, inhale up.
+    # Chest motion as the phase network sees it: 2 Hz low-pass only, mm, inhale up.  With the default
+    # look-ahead every frame is emitted CHEST_LOOKAHEAD_FRAMES frames late, zero-phase filtered.
     chest_mm: np.ndarray = field(default_factory=lambda: np.asarray([], dtype=float))
     # Echo strength of the same bins, 20*log10 of the weighted amplitude (network input channel).
     echo_db: np.ndarray = field(default_factory=lambda: np.asarray([], dtype=float))
@@ -116,6 +117,10 @@ class A121LiveTraceResult:
     gate_source: str = ""
     # The breathing-score selection is frozen: no range breathes now (a hold, or movement).
     range_frozen: bool = False
+
+
+CHEST_LOOKAHEAD_FRAMES = 2  # 0.1 s at 20 Hz: the chest low-pass waits this many frames (zero-phase on a window)
+CHEST_HISTORY_FRAMES = 99  # past frames in that window (~5 s)
 
 
 class A121LiveTraceProcessor:
@@ -130,11 +135,20 @@ class A121LiveTraceProcessor:
     The chest bin starts at Acconeer's target (else the strongest echo) and, with ``range_selection="breathing"``
     (default), moves to a bin that breathes clearly better (:class:`respi_net.a121_range.LiveRangeSelector`);
     ``"acconeer"`` keeps the old choice.  The chest trace stays continuous across a move.
+
+    ``chest_lookahead`` (default :data:`CHEST_LOOKAHEAD_FRAMES`, 2 frames = 0.1 s at 20 Hz): the chest
+    trace is the zero-phase 2 Hz low-pass (as in the datasets) of the last ``CHEST_HISTORY_FRAMES`` frames
+    up to ``chest_lookahead`` frames after the one emitted, so every output of a frame (all traces, not
+    only the chest) appears that many frames late.  ``chest_lookahead=0`` keeps the one-sided IIR low-pass.
     """
 
-    def __init__(self, max_history_s: float = 180.0, range_selection: str = "breathing") -> None:
+    def __init__(self, max_history_s: float = 180.0, range_selection: str = "breathing",
+                 chest_lookahead: int = CHEST_LOOKAHEAD_FRAMES) -> None:
         if range_selection not in ("breathing", "acconeer"):
             raise ValueError(f"Unknown range selection {range_selection!r}; use breathing or acconeer.")
+        if chest_lookahead < 0:
+            raise ValueError("chest_lookahead must be >= 0")
+        self.chest_lookahead = int(chest_lookahead)
         self.max_history_s = float(max_history_s)
         self.range_selection = range_selection
         self.reset()
@@ -148,6 +162,8 @@ class A121LiveTraceProcessor:
         self.prior_source = ""
         self.range_selector: LiveRangeSelector | None = None
         self.chest_offset_mm = 0.0  # keeps the chest trace continuous when the chest bin moves
+        self._angle_history: deque[np.ndarray] = deque(maxlen=CHEST_HISTORY_FRAMES + max(self.chest_lookahead, 0) + 1)
+        self._pending: deque[dict[str, Any]] = deque()  # frames waiting for their look-ahead samples
         self.target_distance_m: float = 0.0
         self.last_frame: int | None = None
         self.last_timestamp_ms: float | None = None
@@ -244,6 +260,9 @@ class A121LiveTraceProcessor:
         self.b_chest, self.a_chest = butter(2, chest_cutoff, btype="lowpass", fs=self.fs)
         self.chest_x = np.zeros((len(self.b_chest), self.m), dtype=float)
         self.chest_y = np.zeros((len(self.a_chest) - 1, self.m), dtype=float)
+        self.sos_chest = butter(2, chest_cutoff, btype="lowpass", fs=self.fs, output="sos")
+        self._angle_history.clear()
+        self._pending.clear()
 
         self.prev_angle = None
         self.angle_unwrapped = np.zeros(self.m, dtype=float)
@@ -423,28 +442,60 @@ class A121LiveTraceProcessor:
             # The low-pass has unit DC gain, so it follows the undetrended cumulative phase.
             chest_all = self._iir_step(self.angle_unwrapped, self.b_chest, self.a_chest, self.chest_x, self.chest_y)
 
-            self.processed_count += 1
-            self.times.append(float(time_s))
-            self.raw_phase.append(float(self.angle_unwrapped[selected_idx]))
-            self.raw_i.append(float(np.real(z[selected_idx])))
-            self.raw_q.append(float(np.imag(z[selected_idx])))
             if len(candidate_idx):
-                self.resp_signal.append(float(np.sum(resp_all[candidate_idx] * weights)))
-                self.heart_signal.append(float(np.sum(heart_all[candidate_idx] * weights)))
+                resp_value = float(np.sum(resp_all[candidate_idx] * weights))
+                heart_value = float(np.sum(heart_all[candidate_idx] * weights))
                 chest_phase = float(np.sum(chest_all[candidate_idx] * weights))
                 echo_amp = float(np.sum(amp[candidate_idx] * weights))
             else:
-                self.resp_signal.append(float(resp_all[selected_idx]))
-                self.heart_signal.append(float(heart_all[selected_idx]))
+                resp_value = float(resp_all[selected_idx])
+                heart_value = float(heart_all[selected_idx])
                 chest_phase = float(chest_all[selected_idx])
                 echo_amp = float(amp[selected_idx])
-            chest_mm = A121_CHEST_SIGN * PHASE_TO_MM * chest_phase
-            if previous_idx is not None and selected_idx != previous_idx and self.chest_mm:
-                self.chest_offset_mm = self.chest_mm[-1] - chest_mm  # the new bins carry on from the last sample
-            self.chest_mm.append(chest_mm + self.chest_offset_mm)
-            self.echo_db.append(20.0 * float(np.log10(max(echo_amp, 1e-9))))
+            frame_out = {
+                "time": float(time_s),
+                "raw_phase": float(self.angle_unwrapped[selected_idx]),
+                "raw_i": float(np.real(z[selected_idx])),
+                "raw_q": float(np.imag(z[selected_idx])),
+                "resp": resp_value,
+                "heart": heart_value,
+                "chest_phase": chest_phase,
+                "echo_db": 20.0 * float(np.log10(max(echo_amp, 1e-9))),
+                "selected": int(selected_idx),
+                "previous": previous_idx,
+                "idx": np.asarray(candidate_idx if len(candidate_idx) else [selected_idx], dtype=int),
+                "w": np.asarray(weights if len(candidate_idx) else [1.0], dtype=float),
+            }
+            if self.chest_lookahead == 0:
+                self._emit(frame_out)
+                continue
+            self._angle_history.append(np.asarray(self.angle_unwrapped, dtype=float).copy())
+            self._pending.append(frame_out)
+            if len(self._pending) > self.chest_lookahead:
+                frame_out = self._pending.popleft()
+                window = np.asarray(self._angle_history)  # frames [i - history, i + lookahead]
+                pos = len(window) - 1 - self.chest_lookahead
+                cols = window[:, frame_out["idx"]]
+                if len(window) > 1:
+                    cols = sosfiltfilt(self.sos_chest, cols, axis=0, padlen=min(9, len(window) - 1))
+                frame_out["chest_phase"] = float(np.sum(cols[pos] * frame_out["w"]))
+                self._emit(frame_out)
 
         return self.result()
+
+    def _emit(self, f: dict[str, Any]) -> None:
+        self.processed_count += 1
+        self.times.append(f["time"])
+        self.raw_phase.append(f["raw_phase"])
+        self.raw_i.append(f["raw_i"])
+        self.raw_q.append(f["raw_q"])
+        self.resp_signal.append(f["resp"])
+        self.heart_signal.append(f["heart"])
+        chest_mm = A121_CHEST_SIGN * PHASE_TO_MM * f["chest_phase"]
+        if f["previous"] is not None and f["selected"] != f["previous"] and self.chest_mm:
+            self.chest_offset_mm = self.chest_mm[-1] - chest_mm  # the new bins carry on from the last sample
+        self.chest_mm.append(chest_mm + self.chest_offset_mm)
+        self.echo_db.append(f["echo_db"])
 
     def result(self) -> A121LiveTraceResult | None:
         if not self.times or self.selected_index is None:

@@ -20,8 +20,9 @@ own name, even when its fast part is short and it finishes slowly.
 
 Offline it sees the whole recording: smoothing is zero-phase and a hold is
 labelled from its first still sample.  In real-time mode it sees only the
-past: the smoothing lags, a reversal must be confirmed, and a hold can only
-be declared once the stillness has lasted ``min_hold_s``.  That delay is not
+past (plus the next frame, for the central difference of the velocity -- the
+same as the network's input): the smoothing lags, a reversal must be confirmed,
+and a hold can only be declared once the stillness has lasted ``min_hold_s``.  That delay is not
 a weakness of this detector but of deciding causally, and the network pays
 it too.
 """
@@ -74,8 +75,8 @@ def _speed_scale(speed: np.ndarray, fs: float, window_s: float, *, causal: bool)
     scale = np.empty(n)
     for start in range(0, n, step):
         stop = min(n, start + step)
-        if causal:
-            lo, hi = max(0, stop - half), stop
+        if causal:  # only the samples up to the block's first one: no look-ahead inside the second
+            lo, hi = max(0, start + 1 - half), start + 1
         else:
             centre = (start + stop) // 2
             lo, hi = max(0, centre - half // 2), min(n, centre + half // 2)
@@ -402,10 +403,10 @@ def _detect(
     """One pass of the detector with fixed settings; detailed holds."""
 
     smooth = light_filter(chest, fs, low_pass_hz, causal=causal)
-    if causal:
-        velocity = np.diff(smooth, prepend=smooth[0]) * fs
-    else:
-        velocity = np.gradient(smooth) * fs
+    # A central difference in both modes.  Real time this needs the next frame, so a frame is decided one frame
+    # (50 ms at 20 Hz) late -- the same look-ahead as the network's velocity input (live_phases); before 2001-01-01
+    # the real-time mode used a backward difference and decided at the frame itself.
+    velocity = np.gradient(smooth) * fs
     scale = _speed_scale(np.abs(velocity), fs, scale_window_s, causal=causal)
     threshold = still_fraction * scale
     direction = np.where(velocity > threshold, 1, np.where(velocity < -threshold, -1, 0)).astype(np.int8)

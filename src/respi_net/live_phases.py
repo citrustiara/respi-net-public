@@ -2,7 +2,8 @@
 
 :class:`LivePhaseNetwork` takes the chest trace and echo strength that
 :class:`respi_net.a121_vitals.A121LiveTraceProcessor` appends for every A121
-frame (causal 2 Hz low-pass, mm, inhale up -- the network's input path) and
+frame (2 Hz zero-phase low-pass on a window ending 0.1 s later, mm, inhale up -- the
+network's input path) and
 returns one phase per frame.  It prepares the frames exactly as the training
 windows were prepared (:mod:`respi_net.nn_dataset`):
 
@@ -15,10 +16,10 @@ windows were prepared (:mod:`respi_net.nn_dataset`):
 then streams them through the causal TCN (:class:`StreamingPhaseDetector`,
 exact for a stream) and the live anti-flicker
 (:class:`OnlinePhaseSmoother`) with the decoding settings saved in the
-checkpoint.  The one difference from the evaluation is the low-pass: the
-datasets used a zero-phase filter over the whole run, live it is one-sided
-(about 0.1 s of lag); ``tools/replay_live_phases.py`` measures what that
-costs on recorded sessions.
+checkpoint.  The datasets filtered the whole run zero-phase; live the same
+filter runs on the last ~5 s up to 0.1 s after the frame, so frames arrive 0.1 s
+late but nearly identical; ``tools/replay_live_phases.py`` and
+``tools/replay_phase_filter.py`` check this on recorded sessions.
 """
 
 from __future__ import annotations

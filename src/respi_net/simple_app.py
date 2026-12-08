@@ -8,7 +8,7 @@ there, or ``respi studio``.
   large type, the chest trace of the last 30 s coloured by phase.  Phases come from the breathing-phase
   network of the evaluation running on the live frames (:mod:`respi_net.live_phases`).
 * **Noc** -- start before sleep, stop in the morning; the recording is then analysed (gated vitals,
-  :mod:`respi_net.a121_sleep`) and shown as a report: time asleep, efficiency, median breathing rate,
+  :mod:`respi_net.a121_sleep`) and shown as a report: time asleep, median breathing rate,
   resting heart rate, and body movement, heart rate and breathing through the night (no sleep stages or sleep
   score: they could not be checked without polysomnography).  Earlier nights can be opened from the list.
 
@@ -721,16 +721,14 @@ class NightReport(QtWidgets.QWidget):
         cards = QtWidgets.QHBoxLayout()
         cards.setSpacing(48)
         c1, self.sleep_value, self.sleep_unit = metric("Sen", "", size=44)
-        c2, self.eff_value, self.eff_unit = metric("Wydajność snu", "", size=30)
         c3, self.deep_value, self.deep_unit = metric("Oddech", "/ min", size=30)
         c4, self.hr_value, self.hr_unit = metric("Tętno spoczynkowe", "/ min", size=30)
-        self.sleep_sub, self.eff_sub, self.deep_sub, self.hr_sub = (QtWidgets.QLabel("") for _ in range(4))
-        for box, sub in ((c1, self.sleep_sub), (c2, self.eff_sub), (c3, self.deep_sub), (c4, self.hr_sub)):
+        self.sleep_sub, self.deep_sub, self.hr_sub = (QtWidgets.QLabel("") for _ in range(3))
+        for box, sub in ((c1, self.sleep_sub), (c3, self.deep_sub), (c4, self.hr_sub)):
             sub.setObjectName("muted")
             box.layout().addWidget(sub)
             cards.addWidget(box, 0, QtCore.Qt.AlignmentFlag.AlignBottom)
         cards.addStretch(1)
-        self.eff_sub.setText("czas snu / czas w łóżku")
 
         axis = lambda: pg.DateAxisItem(orientation="bottom")  # noqa: E731
         self.stages = pg.PlotWidget(axisItems={"bottom": axis()})  # body movement (kept name: shared x axis)
@@ -786,8 +784,6 @@ class NightReport(QtWidgets.QWidget):
         self.sleep_value.setText(_minutes(score.get("total_sleep_minutes")))
         onset, wake = score.get("onset_time"), score.get("wake_time")
         self.sleep_sub.setText(f"{str(onset)[11:16]} – {str(wake)[11:16]}" if onset and wake else "")
-        eff = score.get("sleep_efficiency_pct")
-        self.eff_value.setText(f"{float(eff):.0f}%" if eff is not None else "—")
         breathing = rr[np.isfinite(rr)]
         self.deep_value.setText(f"{np.median(breathing):.0f}" if breathing.size else "—")
         self.deep_sub.setText("mediana z całej nocy" if breathing.size else "")
