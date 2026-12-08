@@ -1,6 +1,6 @@
 # A121 overnight dataset
 
-`epochs.csv` contains 11,082 consecutive 30-second epochs within 12 separate overnight recordings from one participant. Of these, 6,988 epochs have a sleep-stage estimate from a Garmin watch. The night IDs are pseudonyms assigned independently of date order. The public table uses elapsed time from the recording start and has no calendar date or clock time.
+`epochs.csv` contains 11,082 consecutive 30-second epochs within 12 separate overnight recordings from one participant. Nine nights have Garmin watch stage estimates covering 6,988 epochs. A capture where the chest was outside the measured radar range was excluded before the 12-night export. The night IDs are pseudonyms assigned independently of date order. The public table uses elapsed time from the recording start and has no calendar date or clock time.
 
 | Column or family | Contents |
 | --- | --- |

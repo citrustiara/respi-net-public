@@ -40,4 +40,6 @@ The sleep data come from one participant. Watch labels are estimates from a cons
 - `tools/` contains acquisition, annotation, training and evaluation scripts. Experiments using raw or external inputs need those inputs supplied separately.
 - `ios/`, `firmware/` and `hardware/` contain the phone app, ESP32 firmware and schematics.
 
-The software is MIT-licensed. For a thesis reference, cite the repository URL and the exact commit used, and distinguish the included demonstration checkpoint from any checkpoint used to produce reported results. Third-party dataset loaders are included for reproducibility. Obtain those datasets from their providers under their respective terms.
+## License
+
+The MIT license covers the software. Distribution terms for the datasets and model weights are pending the owner's decision. For a thesis reference, cite the repository URL and the exact commit used, and distinguish the included demonstration checkpoint from any checkpoint used to produce reported results. Third-party dataset loaders are included for reproducibility. Obtain those datasets from their providers under their respective terms.

@@ -5,6 +5,8 @@ Wygenerowano z tych samych źródeł, z których korzystał wcześniejszy
 Szymańskiego. Pliki v1 pozostają zachowane. V2 jest **uzupełnieniem**, zawierającym wyłącznie
 nowe augmentacje. Nie wykonano treningu.
 
+Próbki dołączone w `samples/` pochodzą z przebiegu A121 głównego uczestnika i jego augmentacji. Zewnętrzny zbiór pasa jest pobierany oddzielnie.
+
 ## Podziały są tymczasowe
 
 Większość docelowych danych nie jest jeszcze zebrana. Obecny przydział

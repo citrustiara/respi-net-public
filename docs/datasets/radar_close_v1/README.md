@@ -6,6 +6,8 @@ przejrzane. Oznaczający: `codex_visual_review`, nie człowiek ani niezależny
 pomiar fizjologiczny. Nie wykorzystano etykiet IMU. Są to **wstępne etykiety
 sygnału**, do dalszego przeglądu i docelowo sprawdzenia z pasem.
 
+Wszystkie udostępnione przebiegi w tym pakiecie pochodzą z nagrań głównego uczestnika. Augmentacje zachowują grupę nagrania źródłowego.
+
 ## Zawartość
 
 Edytowalne przedziały: `annotations/radar_close_v1/*.json`. Klasy: 0 wydech,
