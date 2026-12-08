@@ -1,0 +1,379 @@
+{
+  "model_name": "tcn",
+  "model_config": {
+    "in_channels": 3,
+    "num_classes": 4,
+    "channels": 32,
+    "kernel_size": 5,
+    "dilations": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32,
+      64
+    ],
+    "dropout": 0.1
+  },
+  "parameters": 44228,
+  "receptive_field_samples": 509,
+  "channels": [
+    "chest",
+    "velocity",
+    "echo_db"
+  ],
+  "fs": 20.0,
+  "decoding": {
+    "switch_prob": 0.02,
+    "min_phase_s": 0.3,
+    "confirm_frames": 3,
+    "threshold": 0.5
+  },
+  "best_epoch": 45,
+  "epochs_run": 55,
+  "window_s": 60.0,
+  "class_weights": {
+    "exhale": 0.5512300143031231,
+    "hold": 1.4808787409743718,
+    "inhale": 0.6821711256785923,
+    "noise": 22.375019672647152
+  },
+  "train_windows": 7190,
+  "excluded_train_windows": 0,
+  "splits": {
+    "train": {
+      "windows": 7190,
+      "labelled_samples": 5686835,
+      "accuracy": 0.8332740443498009,
+      "macro_f1": 0.8251677082646147,
+      "per_class": {
+        "exhale": {
+          "precision": 0.9098474947608656,
+          "recall": 0.8149038619983197,
+          "f1": 0.8597624630408068,
+          "support": 2579157
+        },
+        "hold": {
+          "precision": 0.6542808940746928,
+          "recall": 0.915374711992367,
+          "f1": 0.7631128543876818,
+          "support": 960044
+        },
+        "inhale": {
+          "precision": 0.8710769621421739,
+          "recall": 0.8131341484597144,
+          "f1": 0.8411088365296732,
+          "support": 2084094
+        },
+        "noise": {
+          "precision": 0.7197247134321251,
+          "recall": 0.9990399748190116,
+          "f1": 0.8366866791002973,
+          "support": 63540
+        }
+      },
+      "confusion": [
+        [
+          2101765,
+          253014,
+          214555,
+          9823
+        ],
+        [
+          39601,
+          878800,
+          36244,
+          5399
+        ],
+        [
+          168620,
+          211328,
+          1694648,
+          9498
+        ],
+        [
+          33,
+          12,
+          16,
+          63479
+        ]
+      ],
+      "boundary": {
+        "reference_boundaries": 141233,
+        "matched": 112504,
+        "detection_rate": 0.7965843676761097,
+        "mean_abs_error_s": 0.1819717521154798,
+        "median_of_window_medians_s": 0.10000000000002274,
+        "false_boundaries": 25450,
+        "false_per_minute": 3.5425905454359854
+      },
+      "argmax": {
+        "accuracy": 0.8252484905927462,
+        "macro_f1": 0.8154850343556631
+      },
+      "online": {
+        "accuracy": 0.798137276710156,
+        "macro_f1": 0.7964167432287023,
+        "per_class": {
+          "exhale": {
+            "precision": 0.8668220134879906,
+            "recall": 0.786347244467863,
+            "f1": 0.8246259098638141,
+            "support": 2579157
+          },
+          "hold": {
+            "precision": 0.6541354956110689,
+            "recall": 0.8795409377070218,
+            "f1": 0.7502742230347349,
+            "support": 960044
+          },
+          "inhale": {
+            "precision": 0.8156569112631893,
+            "recall": 0.7692460128957715,
+            "f1": 0.7917719341871289,
+            "support": 2084094
+          },
+          "noise": {
+            "precision": 0.6962007184256341,
+            "recall": 0.99438149197356,
+            "f1": 0.8189949058291314,
+            "support": 63540
+          }
+        },
+        "undecided_samples": 0,
+        "boundary": {
+          "reference_boundaries": 141233,
+          "matched": 115829,
+          "detection_rate": 0.8201270241374183,
+          "mean_abs_error_s": 0.25637318806171244,
+          "median_of_window_medians_s": 0.20000000000001705,
+          "false_boundaries": 48167,
+          "false_per_minute": 6.704752801650888
+        }
+      }
+    },
+    "val": {
+      "windows": 85,
+      "labelled_samples": 68000,
+      "accuracy": 0.8096323529411765,
+      "macro_f1": 0.7239778092191727,
+      "per_class": {
+        "exhale": {
+          "precision": 0.9078942893098875,
+          "recall": 0.7967821856063998,
+          "f1": 0.8487170519220374,
+          "support": 33501
+        },
+        "hold": {
+          "precision": 0.42097293204618585,
+          "recall": 0.5226792009400705,
+          "f1": 0.466345145732858,
+          "support": 4255
+        },
+        "inhale": {
+          "precision": 0.8496294370042907,
+          "recall": 0.86423753471763,
+          "f1": 0.8568712300026227,
+          "support": 30244
+        },
+        "noise": {
+          "precision": 0.0,
+          "recall": null,
+          "f1": null,
+          "support": 0
+        }
+      },
+      "confusion": [
+        [
+          26693,
+          1908,
+          3596,
+          1304
+        ],
+        [
+          895,
+          2224,
+          1030,
+          106
+        ],
+        [
+          1813,
+          1151,
+          26138,
+          1142
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "boundary": {
+        "reference_boundaries": 3562,
+        "matched": 1980,
+        "detection_rate": 0.5558674901740596,
+        "mean_abs_error_s": 0.1809343434343419,
+        "median_of_window_medians_s": 0.05000000000006821,
+        "false_boundaries": 711,
+        "false_per_minute": 8.371682284256487
+      },
+      "argmax": {
+        "accuracy": 0.8284558823529412,
+        "macro_f1": 0.7306686509487674
+      },
+      "online": {
+        "accuracy": 0.7569117647058824,
+        "macro_f1": 0.6688661397852652,
+        "per_class": {
+          "exhale": {
+            "precision": 0.825230458391211,
+            "recall": 0.780275215665204,
+            "f1": 0.8021234484557435,
+            "support": 33501
+          },
+          "hold": {
+            "precision": 0.3800078554595444,
+            "recall": 0.45475910693301996,
+            "f1": 0.4140365892799829,
+            "support": 4255
+          },
+          "inhale": {
+            "precision": 0.8080895305861628,
+            "recall": 0.7735418595423885,
+            "f1": 0.7904383816200692,
+            "support": 30244
+          },
+          "noise": {
+            "precision": 0.0,
+            "recall": null,
+            "f1": null,
+            "support": 0
+          }
+        },
+        "undecided_samples": 0,
+        "boundary": {
+          "reference_boundaries": 3562,
+          "matched": 2481,
+          "detection_rate": 0.6965188096574958,
+          "mean_abs_error_s": 0.2713220475614677,
+          "median_of_window_medians_s": 0.15000000000000568,
+          "false_boundaries": 981,
+          "false_per_minute": 11.550802139037431
+        }
+      }
+    },
+    "test": {
+      "windows": 82,
+      "labelled_samples": 65600,
+      "accuracy": 0.9215243902439024,
+      "macro_f1": 0.8837494907322463,
+      "per_class": {
+        "exhale": {
+          "precision": 0.9362700622594875,
+          "recall": 0.9529055882821207,
+          "f1": 0.9445145814922358,
+          "support": 31405
+        },
+        "hold": {
+          "precision": 0.9033314076641633,
+          "recall": 0.6871246521165959,
+          "f1": 0.7805324459234609,
+          "support": 6827
+        },
+        "inhale": {
+          "precision": 0.9090749146697632,
+          "recall": 0.9439856767027185,
+          "f1": 0.9262014447810422,
+          "support": 27368
+        },
+        "noise": {
+          "precision": 0.0,
+          "recall": null,
+          "f1": null,
+          "support": 0
+        }
+      },
+      "confusion": [
+        [
+          29926,
+          168,
+          1311,
+          0
+        ],
+        [
+          841,
+          4691,
+          1273,
+          22
+        ],
+        [
+          1196,
+          334,
+          25835,
+          3
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "boundary": {
+        "reference_boundaries": 3031,
+        "matched": 2813,
+        "detection_rate": 0.9280765423952491,
+        "mean_abs_error_s": 0.05940277284038472,
+        "median_of_window_medians_s": 0.05000000000000426,
+        "false_boundaries": 113,
+        "false_per_minute": 1.3791981122480115
+      },
+      "argmax": {
+        "accuracy": 0.9241615853658537,
+        "macro_f1": 0.8894842536310176
+      },
+      "online": {
+        "accuracy": 0.8540853658536586,
+        "macro_f1": 0.8214952363239459,
+        "per_class": {
+          "exhale": {
+            "precision": 0.8627457040425269,
+            "recall": 0.8888711988536857,
+            "f1": 0.8756136196107337,
+            "support": 31405
+          },
+          "hold": {
+            "precision": 0.8386853041178692,
+            "recall": 0.6503588691958401,
+            "f1": 0.7326128207243626,
+            "support": 6827
+          },
+          "inhale": {
+            "precision": 0.8477046479982812,
+            "recall": 0.8649883075124233,
+            "f1": 0.8562592686367417,
+            "support": 27368
+          },
+          "noise": {
+            "precision": 0.0,
+            "recall": null,
+            "f1": null,
+            "support": 0
+          }
+        },
+        "undecided_samples": 0,
+        "boundary": {
+          "reference_boundaries": 3031,
+          "matched": 2838,
+          "detection_rate": 0.9363246453315738,
+          "mean_abs_error_s": 0.13780831571529156,
+          "median_of_window_medians_s": 0.14999999999997726,
+          "false_boundaries": 159,
+          "false_per_minute": 1.9406415915702109
+        }
+      }
+    }
+  }
+}

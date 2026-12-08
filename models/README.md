@@ -1,12 +1,12 @@
 # A121 breathing-phase checkpoints
 
-When the local research checkpoints are available, RespiNet uses **the original thesis variant A, seed 0**. A fresh clone uses the included `models/a121-tcn.pt` to provide live phase recognition. Both take chest motion, velocity and echo strength at 20 Hz and use the `ml` extra. Select a different checkpoint in **Ustawienia**.
+RespiNet and Studio load **the original thesis variant A, seed 0**, from `runs/breath_phase/compare_v1/pretrain_tcn_s0/model.pt` in a fresh clone. It takes chest motion, velocity and echo strength at 20 Hz and uses the `ml` extra. The app can also load variant C from `runs/breath_phase/target_v1/stage2_a121/model.pt` through **Ustawienia**.
 
-The bundled fresh-clone TCN was trained from scratch with seed 0 on project radar recordings from one participant. The training, validation and test splits contain 77, 25 and 86 windows, respectively. Training used online scaling and time-shift augmentation. The checkpoint contains model configuration, weights and decoding parameters.
+The fallback `models/a121-tcn.pt` was trained from scratch with seed 0 on project radar recordings from one participant. The training, validation and test splits contain 77, 25 and 86 windows, respectively. Training used online scaling and time-shift augmentation. The checkpoint contains model configuration, weights and decoding parameters.
 
 ## Thesis variants A, C and D
 
-The local copy preserves the fold and seed checkpoints used to score A, C and D. The 116 files include intermediate training stages and the context-length comparisons required by the reported experiments. Git ignores the local `runs/` directory.
+The repository includes 116 fold, seed and intermediate checkpoints for A, C and D. Git tracks these files, their index and their aggregate metrics explicitly. Newly generated training output and reproduction reports in `runs/` are ignored.
 
 | Variant | Directory under `runs/breath_phase/` | Files |
 | --- | --- | ---: |
@@ -17,7 +17,7 @@ The local copy preserves the fold and seed checkpoints used to score A, C and D.
 | D | `context_v1/`, three seeds for each tested context length | 12 |
 | D | `crossval_d_v1/`, four context lengths per fold and seed | 48 |
 
-The selected D model uses six seconds of future signal for offline analysis. The index at `runs/checkpoint-index.json` records SHA-256 digests for the preserved files and their original versions. The copies preserve weights and inference settings.
+The selected D ensemble in `context_v1/shift_6s_s*/` uses six seconds of future signal for offline analysis. The index at `runs/checkpoint-index.json` records SHA-256 digests for the preserved files and their original versions. The copies preserve weights and inference settings.
 
 ## Reproduce the phase results
 

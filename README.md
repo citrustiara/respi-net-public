@@ -16,7 +16,7 @@ uv run --locked --extra ml pytest -q
 
 The Studio demo works without hardware. It opens a recorded radar trace and plots chest motion, velocity and the range profile. The **Recordings** tab also lists the two included demos. For live monitoring, connect a USB A121 board. The app can detect its serial port and lets you adjust the measurement range in **Ustawienia**. The **Noc** tab records sessions and displays breathing and heart-rate trends.
 
-PyTorch comes from the `ml` extra. The app loads the original thesis model A when its local checkpoint is available. A fresh clone uses the included A121 checkpoint. Choose a different model in **Ustawienia**. The [checkpoint and reproduction guide](models/README.md) covers variants A, C and D. The [app and CLI guide](docs/APP_AND_CLI.md) covers serial ports, recording, and the legacy HB100 and IMU hardware. See the [iOS setup](ios/RespiPhoneIMU/README.md) for the phone companion.
+PyTorch comes from the `ml` extra. The app and Studio load the original thesis model A from the repository. Choose a different live checkpoint in **Ustawienia**. The [checkpoint and reproduction guide](models/README.md) covers variants A, C and D. The [app and CLI guide](docs/APP_AND_CLI.md) covers serial ports, recording, and the legacy HB100 and IMU hardware. See the [iOS setup](ios/RespiPhoneIMU/README.md) for the phone companion.
 
 ## Datasets
 
