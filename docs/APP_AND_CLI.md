@@ -7,7 +7,7 @@ This guide documents the unified desktop app, supported sensors, recording outpu
 Install/update the Python environment with `uv`:
 
 ```powershell
-uv sync --locked --extra ml
+uv sync --python 3.12 --locked --extra ml
 ```
 
 The project dependencies include:

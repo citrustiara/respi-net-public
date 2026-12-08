@@ -48,7 +48,7 @@ uv run respi capture-iphone-imu --seconds 60
 Or open the desktop UI:
 
 ```powershell
-uv run respi app --sensor iphone-imu
+uv run respi studio --sensor iphone-imu
 ```
 
 The saved CSV uses the same schema as the ESP32 IMU path:

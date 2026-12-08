@@ -36,12 +36,11 @@ from respi_net.a121 import A121_CAPTURE_COLUMNS
 from respi_net.a121_vitals import A121LiveTraceProcessor
 from respi_net.breath_phases import HOLD, IGNORE
 from respi_net.live_phases import LivePhaseNetwork
-
-DEFAULT_PHASE_MODEL = ROOT / "runs" / "breath_phase" / "compare_v1" / "pretrain_tcn_s0" / "model.pt"
 from respi_net.nn_dataset import causal_normalise, load_run
 from respi_net.phase_metrics import guard_boundaries, score_phases
 from respi_net.phase_model import OnlinePhaseSmoother, load_checkpoint
 
+DEFAULT_PHASE_MODEL = ROOT / "runs" / "breath_phase" / "compare_v1" / "pretrain_tcn_s0" / "model.pt"
 RUNS = ROOT / "data" / "processed" / "breath_phases" / "a121_belt" / "runs"
 RAW = ROOT / "data" / "raw" / "nn" / "a121_belt"
 SESSIONS = {  # labelled run -> split it belongs to in dataset_finetune_v1

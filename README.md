@@ -7,7 +7,7 @@ RespiNet captures and analyses breathing with an Acconeer A121 radar. It include
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run these commands from the repository root:
 
 ```bash
-uv sync --locked --extra ml
+uv sync --python 3.12 --locked --extra ml
 uv run --locked --extra ml respi studio --sensor a121 --open data/demo/paced-holds.csv
 uv run --locked --extra ml respi app
 uv run --locked --extra ml respi coach paced_12_hold
