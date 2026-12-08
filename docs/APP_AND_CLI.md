@@ -7,7 +7,7 @@ This guide documents the unified desktop app, supported sensors, recording outpu
 Install/update the Python environment with `uv`:
 
 ```powershell
-uv sync
+uv sync --locked --extra ml
 ```
 
 The project dependencies include:
@@ -122,8 +122,8 @@ uv run respi app
 ```
 
 Two tabs: *Na żywo* (Start/Stop; breaths/min, heart rate, breathing phase from the phase network, chest trace of
-the last 30 s coloured by phase) and *Noc* (record a night; on stop the recording is analysed -- gated vitals,
-rule-based stages and score -- and shown as a report; earlier nights from a list or *Otwórz plik…*). Every session
+the last 30 s coloured by phase) and *Noc* (record a night, view heart rate and respiration in the morning
+report, or open an earlier recording with *Otwórz plik…*). Every session
 is written to `data/raw/a121/` as frames arrive and the Mac is kept from idle-sleeping. Port, ranges, radar
 parameters and the phase model are under *Ustawienia*, which also opens the full studio.
 

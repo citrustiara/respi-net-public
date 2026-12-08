@@ -27,7 +27,7 @@ from scipy.optimize import minimize
 from respi_net.garmin_fit import extract_garmin_reference
 
 ROOT = Path(__file__).resolve().parents[1]
-GARMIN30 = Path("/path/to/local-user/Documents/Codex/2001-08-12/znaj/outputs/garmin-wellness-30-dni-2001-10-28")
+GARMIN30 = ROOT / "data" / "raw" / "garmin_wellness"
 RADAR_EPOCHS = ROOT / "data" / "processed" / "sleep_epochs" / "epochs.csv"
 HR_PREDICTIONS = ROOT / "runs" / "sleep_heart_rate" / "predictions_with_nov12.npz"
 HR_FOLDS = HR_PREDICTIONS.with_name("summary_with_nov12.json")

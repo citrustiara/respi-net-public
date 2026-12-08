@@ -68,3 +68,25 @@ tools/docx_generator/
 *.fit
 # Notes for the presenter only
 showcase/notatki/
+
+# Private recordings, device exports and research materials
+/data/raw/
+/data/archive/
+/docs/thesis/
+/showcase/
+/docs/reports/*
+!/docs/reports/ESP_IDF_GUIDE.md
+/outputs/
+/annotations/*.csv
+*.docx
+*.ppt
+*.pptx
+*.sqlite
+*.sqlite3
+/prezentacja*
+/seminarium*
+/HANDOFF_*.md
+
+# Reviewed public datasets and examples
+!/data/demo/*.csv
+!/data/sleep/epochs.csv

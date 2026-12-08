@@ -69,7 +69,8 @@ def load_source(annotation: dict) -> ChestSignal:
     if snapshot.exists():
         with np.load(snapshot, allow_pickle=False) as data:
             meta = json.loads(str(data["meta"]))
-            if path.exists() and hashlib.sha256(path.read_bytes()).hexdigest() != meta["raw_sha256"]:
+            raw_hash = meta.get("raw_sha256")
+            if raw_hash and path.exists() and hashlib.sha256(path.read_bytes()).hexdigest() != raw_hash:
                 raise ValueError(f"Raw recording changed since annotation: {path}")
             return ChestSignal("a121", data["time_s"], float(data["fs"]), data["chest"], "mm", data["raw"], data["echo_db"], meta)
     manifest = json.loads((ROOT / annotation["manifest"]).read_text())

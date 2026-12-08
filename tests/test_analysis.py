@@ -605,7 +605,7 @@ def test_a121_live_trace_is_append_only_for_existing_samples() -> None:
 
 
 def test_a121_real_recording_smoke_uses_bursty_timestamp_fix() -> None:
-    path = Path("data/raw/a121/a121_sparse_iq_2001-12-08_15-52-35.csv")
+    path = Path(__file__).with_name("data") / "a121_bursty.csv"
     if not path.exists():
         pytest.skip("local A121 real recording fixture is not available")
 

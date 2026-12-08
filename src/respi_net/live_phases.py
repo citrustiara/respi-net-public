@@ -33,8 +33,8 @@ import numpy as np
 from .breath_phases import CLASS_NAMES, IGNORE
 from .paths import PROJECT_ROOT
 
-# The chosen network of the evaluation (pretrained on belts, fine-tuned on own radar runs), seed 0.
-DEFAULT_PHASE_MODEL = PROJECT_ROOT / "runs" / "breath_phase" / "compare_v1" / "pretrain_tcn_s0" / "model.pt"
+# Published inference checkpoint. The original research checkpoint remains configurable in the desktop app.
+DEFAULT_PHASE_MODEL = PROJECT_ROOT / "models" / "a121-tcn.pt"
 NORMALISE_HISTORY_S = 30.0
 NORMALISE_STEP_S = 0.5
 NORMALISE_MIN_SCALE = 1e-3

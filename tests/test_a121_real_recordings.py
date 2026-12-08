@@ -7,7 +7,7 @@ from respi_net.a121_vitals import analyze_a121_vitals
 
 
 def test_a121_real_recording_75hr_watch_reference() -> None:
-    path = Path("data/raw/a121/a121_test_20s_75hr_2001-02-08_19-25-15.csv")
+    path = Path(__file__).with_name("data") / "a121_watch_20s.csv"
     if not path.exists():
         pytest.skip("local A121 75 HR real recording fixture is not available")
 
@@ -20,7 +20,7 @@ def test_a121_real_recording_75hr_watch_reference() -> None:
 
 
 def test_a121_real_recording_80s_watch_reference() -> None:
-    path = Path("data/raw/a121/a121_test_80s_80hr_2001-02-08_04-27-07.csv")
+    path = Path(__file__).with_name("data") / "a121_watch_80s.csv"
     if not path.exists():
         pytest.skip("local A121 80 s real recording fixture is not available")
 

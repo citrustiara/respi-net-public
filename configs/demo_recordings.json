@@ -1,1 +1,12 @@
-{"recordings": []}
+{
+  "recordings": [
+    {
+      "path": "data/demo/paced-holds.csv",
+      "label": "Oddech z pauzami"
+    },
+    {
+      "path": "data/demo/guided-12-bpm.csv",
+      "label": "Oddech prowadzony 12/min"
+    }
+  ]
+}
