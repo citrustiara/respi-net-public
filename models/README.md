@@ -1,5 +1,7 @@
 # A121 breathing-phase checkpoint
 
-`a121-tcn.pt` is the project's seed-0 TCN from the `real` comparison run. It was trained on project recordings from scratch, with online augmentation. It takes chest motion, velocity and echo strength at 20 Hz. The checkpoint contains model configuration, weights and decoding parameters.
+`a121-tcn.pt` is the demonstration model for live inference in RespiNet and Studio. It takes chest motion, velocity and echo strength at 20 Hz. Install the `ml` extra to load it.
 
-The desktop app and Studio use this checkpoint for live inference. Install the `ml` extra to load it. The separate belt-pretrained TCN used for the research replay experiments can be selected in the desktop app's settings if you have that checkpoint. The bundled model's outputs should be attributed to the `real` run.
+The TCN was trained from scratch with seed 0 on project radar recordings from one participant. The training, validation and test splits contain 77, 25 and 86 windows, respectively. Training used online scaling and time-shift augmentation. The checkpoint contains model configuration, weights and decoding parameters.
+
+The original research replay uses a separate belt-pretrained TCN. To run that checkpoint if you have it, select it in the desktop app's settings. Cite the checkpoint used for each reported result. Reproducing original training requires the separately obtained research inputs.

@@ -24,7 +24,7 @@ PyTorch comes from the `ml` extra. The app uses the included [A121 phase model](
 | --- | --- |
 | [Studio demos](data/demo/README.md) | Two A121 recordings with time relative to the first frame |
 | [Sleep epochs](data/sleep/README.md) | 12 nights, 11,082 30-second epochs, with radar features and optional watch reference readings |
-| [Reviewed breathing phases](docs/datasets/radar_close_v1/README.md) | Short labelled chest traces and augmented training examples |
+| [Provisional breathing-phase labels](docs/datasets/radar_close_v1/README.md) | Short chest traces with AI-assisted visual labels and augmented examples |
 
 Run the leave-one-night-out baseline on the released sleep table:
 
