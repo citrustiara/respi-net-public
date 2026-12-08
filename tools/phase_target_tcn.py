@@ -396,7 +396,7 @@ def app_buffered_trace(csv_path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarr
 
     class Recorder(A121LiveTraceProcessor):
         def __init__(self):
-            super().__init__()
+            super().__init__(chest_lookahead=0)  # records raw phases; the buffered filter is applied below
             self.records = []
 
         def _candidate_indices(self, selected_idx, gate_half_width_m, use_gating, **kw):

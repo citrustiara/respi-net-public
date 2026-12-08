@@ -14,7 +14,14 @@ phases; from its last 40 s (after the 20 s the network uses as context):
 
 Is it breathing?  ``net_rate_bpm`` is compared with Acconeer's breathing rate and with the watch's.
 
+``--variant D`` uses the offline network instead (``runs/breath_phase/context_v1/shift_6s_s*``, fixed split): its
+output at frame t labels frame t - 6 s, so each window's input runs 6 s past the epoch end and the outputs are shifted
+back, labelling exactly the same 60 s (and the same last 40 s) as variant A.  Windows whose 6 s of later signal are
+past the end of the recording are skipped.  ``net_rate_bpm_minhold`` repeats the rate after holds under 2 s are
+absorbed into the neighbouring phase (variant D's second decoding).
+
     uv run --extra ml python tools/breath_phases_at_night.py
+    uv run --extra ml python tools/breath_phases_at_night.py --variant D --out data/processed/sleep_epochs/net_breath_features_D.csv
 """
 
 from __future__ import annotations
@@ -42,7 +49,11 @@ from respi_net.phase_model import load_checkpoint
 from train_breath_phase_model import viterbi_windows
 
 MODELS = [ROOT / "runs" / "breath_phase" / "compare_v1" / f"pretrain_tcn_s{seed}" / "model.pt" for seed in (0, 1, 2)]
+MODELS_D = [ROOT / "runs" / "breath_phase" / "context_v1" / f"shift_6s_s{seed}" / "model.pt" for seed in (0, 1, 2)]
+SHIFT_D = 120  # 6 s at 20 Hz
+MIN_HOLD_S = 2.0
 OUT = ROOT / "data" / "processed" / "sleep_epochs" / "net_breath_features.csv"
+OUT_D = ROOT / "data" / "processed" / "sleep_epochs" / "net_breath_features_D.csv"
 FS = 20.0
 WINDOW, HISTORY, CONTEXT = int(60 * FS), int(30 * FS), int(20 * FS)
 EXHALE, HOLD, INHALE, NOISE = 0, 1, 2, 3
@@ -64,6 +75,21 @@ def chest_features(iq: np.ndarray, distances: np.ndarray, target: np.ndarray) ->
     return np.vstack([chest, np.gradient(chest) * FS, 20.0 * np.log10(np.maximum(echo, 1e-9))])
 
 
+def absorb_short_holds(path: np.ndarray, min_s: float = MIN_HOLD_S) -> np.ndarray:
+    out, n, i = path.copy(), len(path), 0
+    while i < n:
+        if out[i] != HOLD:
+            i += 1
+            continue
+        j = i
+        while j < n and out[j] == HOLD:
+            j += 1
+        if (j - i) / FS < min_s:
+            out[i:j] = out[i - 1] if i > 0 else (out[j] if j < n else HOLD)
+        i = j
+    return out
+
+
 def phase_features(path: np.ndarray) -> dict[str, float]:
     part = path[CONTEXT:]
     onsets = np.flatnonzero((part[1:] == INHALE) & (part[:-1] != INHALE)) + 1
@@ -74,8 +100,11 @@ def phase_features(path: np.ndarray) -> dict[str, float]:
     for h in holds:
         run = run + 1 if h else 0
         longest = max(longest, run)
+    absorbed = absorb_short_holds(path)[CONTEXT:]
+    onsets_minhold = np.flatnonzero((absorbed[1:] == INHALE) & (absorbed[:-1] != INHALE)) + 1
     return {
         "net_rate_bpm": len(onsets) * 60.0 / seconds,
+        "net_rate_bpm_minhold": len(onsets_minhold) * 60.0 / seconds,
         "net_interval_cv": float(np.std(intervals) / np.mean(intervals)) if len(intervals) >= 3 else math.nan,
         "net_inhale_fraction": float(np.mean(part[breathing] == INHALE)) if breathing.any() else math.nan,
         "net_hold_share": float(holds.mean()),
@@ -84,7 +113,7 @@ def phase_features(path: np.ndarray) -> dict[str, float]:
     }
 
 
-def night_features(night, models, transitions: np.ndarray, batch: int = 128) -> pd.DataFrame:
+def night_features(night, models, transitions: np.ndarray, shift: int = 0, batch: int = 128) -> pd.DataFrame:
     trend = pd.read_csv(NIGHT_DIR / f"{night.stem}_gated_sleep_vitals.csv")
     with np.load(NIGHT_DIR / f"{night.stem}.npz") as raw:
         stamps, distances, iq, target = raw["timestamp_ms"], raw["distances_m"], raw["iq"], raw["acconeer_target_m"]
@@ -93,36 +122,47 @@ def night_features(night, models, transitions: np.ndarray, batch: int = 128) -> 
     for k, end in enumerate(trend["elapsed_s"]):
         hi = int(np.searchsorted(t_s, end))
         lo = hi - WINDOW - HISTORY
-        if lo < 0:
+        if lo < 0 or hi + shift > len(t_s):
             continue
-        feats = chest_features(iq[lo:hi], distances, target[lo:hi])
-        inputs.append(causal_normalise(feats, FS)[:, -WINDOW:])
+        feats = chest_features(iq[lo : hi + shift], distances, target[lo : hi + shift])
+        inputs.append(causal_normalise(feats, FS)[:, -(WINDOW + shift):])
         keep.append(k)
-    x = torch.from_numpy(np.stack(inputs)) if inputs else torch.zeros((0, 3, WINDOW))
+    x = torch.from_numpy(np.stack(inputs).astype(np.float32)) if inputs else torch.zeros((0, 3, WINDOW + shift))
     log_probs = []
     with torch.no_grad():
         for i in range(0, len(x), batch):
             stacked = torch.stack([torch.log_softmax(m(x[i : i + batch]), dim=1) for m in models])
             log_probs.append(torch.logsumexp(stacked, dim=0).numpy() - math.log(len(models)))
-    lp = np.concatenate(log_probs) if log_probs else np.zeros((0, 4, WINDOW))
+    lp = np.concatenate(log_probs)[:, :, shift:] if log_probs else np.zeros((0, 4, WINDOW))
     paths = viterbi_windows(lp, transitions)
     rows = [{"night": night.name, "elapsed_s": float(trend["elapsed_s"].iloc[k]), **phase_features(p)} for k, p in zip(keep, paths)]
     return pd.DataFrame(rows)
 
 
+def _one_night(job):
+    night, variant = job
+    torch.set_num_threads(1)
+    loaded = [load_checkpoint(path) for path in (MODELS_D if variant == "D" else MODELS)]
+    models = [m.eval() for m, _ in loaded]
+    transitions = transition_log_matrix(math.log(loaded[0][1]["decoding"]["switch_prob"]))
+    return night_features(night, models, transitions, shift=SHIFT_D if variant == "D" else 0)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument("--variant", choices=("A", "D"), default="A")
+    parser.add_argument("--workers", type=int, default=1)
     args = parser.parse_args()
-    loaded = [load_checkpoint(path) for path in MODELS]
-    models = [m for m, _ in loaded]
-    decoding = loaded[0][1]["decoding"]
-    transitions = transition_log_matrix(math.log(decoding["switch_prob"]))
-    frames = []
-    for night in NIGHTS:
-        if (NIGHT_DIR / f"{night.stem}.npz").exists():
-            frames.append(night_features(night, models, transitions))
-            print(f"{night.name}: {len(frames[-1])} epochs", flush=True)
+    jobs = [(night, args.variant) for night in NIGHTS if (NIGHT_DIR / f"{night.stem}.npz").exists()]
+    if args.workers > 1:
+        import multiprocessing as mp
+        with mp.get_context("spawn").Pool(args.workers) as pool:
+            frames = pool.map(_one_night, jobs)
+    else:
+        frames = [_one_night(job) for job in jobs]
+    for (night, _), frame in zip(jobs, frames):
+        print(f"{night.name}: {len(frame)} epochs", flush=True)
     out = pd.concat(frames, ignore_index=True)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     out.to_csv(args.out, index=False)

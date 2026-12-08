@@ -145,6 +145,12 @@ def summarise(recs: list[dict], methods: list[str], skip: int) -> dict:
 
 
 def main() -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--app-input", action="store_true",
+                        help="live methods (network_live, rules_causal) on the app's 0.1 s buffered 2 Hz low-pass; writes summary_app.json")
+    args = parser.parse_args()
     torch.set_num_threads(2)
     loaded = [load_checkpoint(p) for p in MODELS]
     models = [m for m, _ in loaded]
@@ -158,10 +164,15 @@ def main() -> int:
         chest = chest * r["sign"]
         ref = np.roll(ref, -bet.lag_samples(chest, ref))
         r["chest"], r["labels"] = chest, detect_phases(ref, FS)
-        r["rules_offline"], r["rules_causal"] = detect_phases(chest, FS), detect_phases(chest, FS, causal=True)
+        r["live_chest"] = chest
+        if args.app_input:
+            from replay_phase_filter import buffered
+
+            r["live_chest"] = buffered(np.asarray(r["radar"], float), FS) * r["sign"]
+        r["rules_offline"], r["rules_causal"] = detect_phases(chest, FS), detect_phases(r["live_chest"], FS, causal=True)
     for r, p in zip(recs, bet.network_paths([r["chest"] for r in recs], models, transitions)):
         r["network"] = p
-    for r, p in zip(recs, network_live([r["chest"] for r in recs], loaded)):
+    for r, p in zip(recs, network_live([r["live_chest"] for r in recs], loaded)):
         r["network_live"] = p
     skip = int(bet.SKIP_S * FS)
     base_methods = ["network", "network_live", "rules_offline", "rules_causal"]
@@ -173,7 +184,7 @@ def main() -> int:
         r["variant_c_live"], r["variant_d_6s"] = c, d
     held_summary = summarise(held, base_methods + ["variant_c_live", "variant_d_6s"], skip)
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "summary.json").write_text(json.dumps({"min_hold_s": MIN_HOLD_S, "summary": summary, "held_out_c_d": held_summary},
+    (OUT / ("summary_app.json" if args.app_input else "summary.json")).write_text(json.dumps({"min_hold_s": MIN_HOLD_S, "summary": summary, "held_out_c_d": held_summary},
                                                  indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"all": summary, "held_out": held_summary}, indent=1))
     return 0
