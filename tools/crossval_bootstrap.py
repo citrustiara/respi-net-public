@@ -8,14 +8,18 @@ error and the false phase changes are stored; every metric is a ratio of sums ov
 exactly as the full set.
 
 Block bootstrap: windows overlap (60 s, stride 10 s), so whole blocks of consecutive windows are resampled, not single
-windows.  A block is all windows of one session whose start falls in the same ``--block-s`` stretch (default 120 s);
-blocks are drawn with replacement within each session (every session keeps its number of blocks), and the network and
-the rules are scored on the same draw (paired).  The network value is the mean of its three seeds, as in the research.
+windows.  The windows of each session, in time order, are split into consecutive blocks of near-equal size covering about
+``--block-s`` of window starts each (default 120 s, at least two blocks per session), so no block is a one-window
+remnant drawn as often as a full one.  Blocks are drawn with replacement within
+each session (every session keeps its number of blocks), and the network and the rules are scored on the same draw
+(paired).  Windows at the edge of adjacent blocks still overlap, so the intervals are approximate.  The network value is the mean of its three seeds, as in the research.
 95 % percentile intervals.  The intervals describe these four sessions of one person, not other people.
 
-Sign test over sessions: the network beat the rules in k of the 4 sessions; one-sided p = P(X >= k), X ~ Bin(4, 1/2).
+Sign test over sessions (accuracy): the network beat the rules in k of the 4 sessions; one-sided p = P(X >= k),
+X ~ Bin(4, 1/2); the two-sided p is also stored.
 
-    uv run --extra ml python tools/crossval_bootstrap.py
+    uv run --extra ml python tools/crossval_bootstrap.py                 # 120 s blocks -> bootstrap_app.json
+    uv run --extra ml python tools/crossval_bootstrap.py --block-s 60    # -> bootstrap_app_block60.json
 """
 
 from __future__ import annotations
@@ -37,7 +41,7 @@ import crossval_breath_phase_training as cv
 from crossval_app_input import rebuilt
 from respi_net.phase_metrics import boundary_errors, guard_boundaries, score_phases
 
-OUT = ROOT / "runs" / "breath_phase" / "crossval_app_input" / "bootstrap_app.json"
+OUT_DIR = ROOT / "runs" / "breath_phase" / "crossval_app_input"
 SEEDS = (0, 1, 2)
 
 
@@ -55,6 +59,22 @@ def window_stats(y: np.ndarray, path: np.ndarray, start_s: np.ndarray, fs: float
         false = int(round(boundary.false_per_minute * minutes)) if math.isfinite(boundary.false_per_minute) else 0
         rows.append((float(np.trace(scores.confusion)), scores.samples, boundary.matched, error, false, minutes))
     return np.asarray(rows, float)
+
+
+def equal_blocks(run: np.ndarray, start: np.ndarray, block_s: float, stride_s: float = 10.0) -> list[str]:
+    """Block key per window: the session's windows in time order split into consecutive near-equal groups.
+
+    The number of blocks is the session length in windows times the stride over ``block_s``, rounded, and at least
+    two, so every block covers about ``block_s`` of window starts and no block is a one-window remnant.
+    """
+
+    order = sorted(range(len(run)), key=lambda k: (str(run[k]), float(start[k])))
+    count = max(2, round(len(order) * stride_s / block_s))
+    keys = [""] * len(order)
+    for b, part in enumerate(np.array_split(np.asarray(order), count)):
+        for k in part:
+            keys[int(k)] = str(b)
+    return keys
 
 
 def metrics(stats: np.ndarray) -> np.ndarray:
@@ -85,10 +105,11 @@ def main() -> int:
         rules.append(det)
         session += [fold] * len(index)
         run = data.run_id[index].astype(str)
-        keys = [f"{r}:{int(s // args.block_s)}" for r, s in zip(run, start)]
+        keys = equal_blocks(run, start, args.block_s)
         block += [f"{fold}/{k}" for k in keys]
         per_session[fold] = {"network": float(metrics(net)[:, 0].mean()), "rules": float(metrics(det)[0]),
-                             "windows": int(len(index)), "blocks": len(set(keys))}
+                             "windows": int(len(index)), "blocks": len(set(keys)),
+                             "block_windows": [keys.count(k) for k in dict.fromkeys(keys)]}
     network = np.concatenate(network, axis=1)
     rules = np.concatenate(rules, axis=0)
     session = np.asarray(session)
@@ -121,8 +142,10 @@ def main() -> int:
     }
     wins = sum(v["network"] > v["rules"] for v in per_session.values())
     n = len(per_session)
-    result["sign_test"] = {"network_better": wins, "sessions": n,
-                           "p_one_sided": float(sum(math.comb(n, k) for k in range(wins, n + 1)) / 2 ** n)}
+    one_sided = sum(math.comb(n, k) for k in range(wins, n + 1)) / 2 ** n
+    result["sign_test"] = {"measure": "accuracy", "network_better": wins, "sessions": n,
+                           "p_one_sided": float(one_sided), "p_two_sided": float(min(1.0, 2 * one_sided))}
+    OUT = OUT_DIR / ("bootstrap_app.json" if args.block_s == 120 else f"bootstrap_app_block{args.block_s:g}.json")
     OUT.write_text(json.dumps(result, indent=1) + "\n")
     for who in ("network", "rules", "difference_network_minus_rules"):
         print(who, {n: (round(v["value"], 4), [round(x, 4) for x in v["ci95"]]) for n, v in result[who].items()})

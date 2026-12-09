@@ -14,8 +14,9 @@ dataset signal instead and must reproduce the stored cross-validation result.
     uv run --extra ml python tools/crossval_app_input.py --input app --net-delay 1  # network scored one frame later
 
 ``--net-delay N`` scores the network's live path N frames later.  Its velocity input is a central difference, so live
-the decision for a frame exists only once the next frame has arrived; the rules use a backward difference and decide
-at the frame itself.  With ``--net-delay 1`` both methods are scored on what is on screen at each moment.
+the decision for a frame exists only once the next frame has arrived.  The live rules now use the same central
+difference (since 2026-12-07), so both methods wait one frame and no delay is needed for a fair comparison; the option
+is kept for the check that was made before that change.
 """
 
 from __future__ import annotations
